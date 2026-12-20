@@ -760,8 +760,10 @@ function physics(S, dt) {
     }
     if (p.shot) { p.shot.el += dt; p.shot.w += dt; if ((!p.shot.human || p.shot.auto) && p.shot.el >= p.shot.rel) releaseShot(S, p); else if (p.shot.human && p.shot.el > 0.62) { p.shot.q = 0.12; releaseShot(S, p); } }
     if (p.gk) {
-      const gx = ownGX(p.team), f = fwd(p.team);
-      p.y = clamp(p.y, GY0 - 2.2, GY1 + 2.2);
+      const gx = ownGX(p.team), f = fwd(p.team), lb = S.ball;
+      // liegt ein freier Ball im eigenen Kreis, darf der Torwart ihn auch in der Ecke holen; danach geht er zurück statt zu springen
+      const fetch = (lb.state === 'loose' && cdist(lb.x, lb.y, gx) < 6.05) || (lb.state === 'held' && lb.holder === p.id), lo = GY0 - 2.2, hi = GY1 + 2.2;
+      if (fetch) p.y = clamp(p.y, 0.6, W - 0.6); else if (p.y < lo) p.y = Math.min(lo, p.y + 4 * dt); else if (p.y > hi) p.y = Math.max(hi, p.y - 4 * dt);
       const rel = clamp(f * (p.x - gx), 0.3, 5.2); p.x = gx + f * rel;
     } else {
       p.x = clamp(p.x, 0.3, L - 0.3); p.y = clamp(p.y, 0.3, W - 0.3);

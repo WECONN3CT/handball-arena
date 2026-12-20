@@ -1,12 +1,12 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=26';
-import { Arena, athleteReady } from './render.js?v=26';
-import { emblem } from './logo.js?v=26';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=26';
-import { createInput } from './input.js?v=26';
-import { audio } from './audio.js?v=26';
-import * as K from './career.js?v=26';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=26';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=27';
+import { Arena, athleteReady } from './render.js?v=27';
+import { emblem } from './logo.js?v=27';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=27';
+import { createInput } from './input.js?v=27';
+import { audio } from './audio.js?v=27';
+import * as K from './career.js?v=27';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=27';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -469,7 +469,9 @@ let cup = null, ctx = null;   // ctx ist gesetzt, solange ein Pokalspiel läuft
 try { cup = JSON.parse(localStorage.getItem('harz-cup') || 'null'); } catch (e) {}
 const saveCup = () => { try { localStorage.setItem('harz-cup', JSON.stringify(cup)); } catch (e) {} };
 function newCup() {
-  const others = TEAMS.filter(t => t.id !== cfg.home).sort(() => Math.random() - 0.5).slice(0, 7).map(t => t.id);
+  // Vereine spielen den Pokal unter sich aus, Nationalteams ebenso
+  const nat = byId(cfg.home).country === 'nat';
+  const others = TEAMS.filter(t => t.id !== cfg.home && (t.country === 'nat') === nat).sort(() => Math.random() - 0.5).slice(0, 7).map(t => t.id);
   cup = { me: cfg.home, alive: [cfg.home, ...others], round: 0, out: false, won: false, log: [] }; saveCup();
 }
 // Ergebnis des eigenen Spiels eintragen. Die anderen Paarungen werden nach Spielstärke ausgelost.
@@ -481,7 +483,7 @@ function cupAdvance(win) {
   cup.alive = next; if (next.length === 1) cup.won = true; else cup.round++; saveCup();
 }
 function renderCup() {
-  if (!cup || !byId(cup.me) || cup.alive.some(id => !byId(id))) newCup();
+  if (!cup || !byId(cup.me) || cup.alive.some(id => !byId(id)) || cup.alive.some(id => (byId(id).country === 'nat') !== (byId(cup.me).country === 'nat'))) newCup();
   const me = byId(cup.me), fin = cup.won || cup.out;
   $('#c-round').textContent = cup.won ? 'Pokalsieger' : cup.out ? 'Ausgeschieden im ' + ROUNDS[cup.round] : ROUNDS[cup.round];
   const box = $('#c-pairs'); box.textContent = '';
