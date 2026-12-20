@@ -35,7 +35,7 @@ export function createMatch(o) {
     t: 0, phase: 'pre', phaseT: 0, half: 1, clock: 0, halfLen: o.halfLen || 150,
     score: [0, 0], poss: 0, shotClock: 0, firstKick: 0, warned: false,
     human: o.human || [true, false], ctrl: [2, 9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
-    buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0],
+    buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null,
     stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001] },
@@ -192,7 +192,9 @@ function looseBall(S, x, y, vx, vy, lastTeam) {
 function doPass(S, p, m) {
   if (!m) return;
   const b = S.ball, dist = hyp(m.x - p.x, m.y - p.y), spd = clamp(14 + dist * 0.5, 15, 23), tl = dist / spd;
-  const tx = clamp(m.x + m.vx * tl * 0.85, 0.3, L - 0.3), ty = clamp(m.y + m.vy * tl * 0.85, 0.3, W - 0.3);
+  // Pass in den Lauf: steht der Empfänger frei und deutlich weiter vorn, geht der Ball ein Stück vor ihn, Richtung Tor
+  const f = fwd(p.team), run = !m.gk && f * (m.x - p.x) > 6 && oppDist(S, m) > 2.5 && cdist(m.x, m.y, atkGX(p.team)) > 9 ? Math.min(4, dist * 0.2) : 0;
+  const tx = clamp(m.x + m.vx * tl * 0.85 + f * run, 0.3, L - 0.3), ty = clamp(m.y + m.vy * tl * 0.85, 0.3, W - 0.3);
   const d = hyp(tx - p.x, ty - p.y) || 1;
   b.state = 'pass'; b.from = p.id; b.target = m.id; b.holder = -1; b.x = p.x; b.y = p.y;
   b.vx = (tx - p.x) / d * spd; b.vy = (ty - p.y) / d * spd; b.tx = tx; b.ty = ty; b.t = 0; b.dur = d / spd; b.tested = {}; b.lastTeam = p.team; b.dist = d;
@@ -200,7 +202,7 @@ function doPass(S, p, m) {
   m.lastFrom = p.id;
   S.stats.passes[p.team]++;
   if (S.human[p.team] && !m.gk) S.ctrl[p.team] = m.id;
-  ev(S, 'pass');
+  ev(S, 'pass', { run: run > 0, team: p.team });
 }
 
 // steht ein Abwehrspieler dicht in der Wurfbahn?
@@ -372,6 +374,8 @@ function human(S, t, I, dt) {
   if (p.stam < 0.04) p.tired = true; else if (p.stam > 0.3) p.tired = false;
   p.sprint = free && !!I.s && m > 0.6 && !p.tired && !p.gk;
   S.idle[t] = m > 0.12 ? 0 : S.idle[t] + dt;
+  S.aHold[t] = I.a ? S.aHold[t] + dt : 0;
+  if (S.aHold[t] > 0.3 && oppHas && !holder.gk) { if (S.dbl[t] <= 0) ev(S, 'double', { team: t }); S.dbl[t] = 2.2; }
   if (free) {
     const lt = p.lunge > 0 && p.lungeTo >= 0 ? S.players[p.lungeTo] : null;
     if (lt && holder === lt) {
@@ -524,7 +528,7 @@ function aiField(S, p, dt) {
   const c = holder && holder.team !== t && !holder.gk ? holder : null;
   if (c) {
     const gx = ownGX(t), dGoal = cdist(c.x, c.y, gx), dist = hyp(c.x - p.x, c.y - p.y);
-    if (S.presser[t] === p.id && dGoal < 11.5) {
+    if ((S.presser[t] === p.id || S.presser2[t] === p.id) && dGoal < 11.5) {
       const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = S.human[t] ? 1.4 : 1.05;
       tx = c.x + dx / d * gap; ty = c.y + dy / d * gap;
       const over = cdist(tx, ty, gx) - 8.6; if (over > 0) { tx += dx / d * over; ty += dy / d * over; }
@@ -748,13 +752,15 @@ export function step(S, dt, inputs) {
   }
   // Rollen pro Schritt
   const holder = b.state === 'held' ? S.players[b.holder] : null;
-  S.presser = [-1, -1]; S.chaser = [-1, -1];
+  S.presser = [-1, -1]; S.presser2 = [-1, -1]; S.chaser = [-1, -1];
   for (let t = 0; t < 2; t++) {
     const c = S.human[t] ? S.ctrl[t] : -1;
     if (holder && holder.team !== t && !holder.gk) {
       const hc = c >= 0 ? S.players[c] : null;
       if (!hc || hyp(hc.x - holder.x, hc.y - holder.y) > 3) { let n = null, bs = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c) { const v = Math.abs(defendSlot(S, q).y - holder.y) + hyp(q.x - holder.x, q.y - holder.y) * 0.15; if (v < bs) { bs = v; n = q; } } if (n) S.presser[t] = n.id; }
     }
+    S.dbl[t] -= dt;
+    if (S.dbl[t] > 0 && holder && holder.team !== t && !holder.gk) { let n = null, bd = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && q.id !== S.presser[t]) { const d = hyp(q.x - holder.x, q.y - holder.y); if (d < bd) { bd = d; n = q; } } if (n) S.presser2[t] = n.id; }
     if (b.state === 'loose') { const n = nearestField(S, t, b.x, b.y, c); if (n) S.chaser[t] = n.id; }
   }
   if (S.phase === 'dead') {

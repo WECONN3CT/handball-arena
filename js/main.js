@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=8';
-import { Arena } from './render.js?v=8';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=8';
-import { createInput } from './input.js?v=8';
-import { audio } from './audio.js?v=8';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=9';
+import { Arena } from './render.js?v=9';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=9';
+import { createInput } from './input.js?v=9';
+import { audio } from './audio.js?v=9';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -41,7 +41,7 @@ function layout() {
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
 let howBack = 'hub';
 
@@ -119,9 +119,9 @@ function startAttract() {
 }
 
 function startMatch() {
-  const a = byId(cfg.home), b = byId(cfg.away);
+  const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
-  S = createMatch({ teams: [a, b], human: [true, false], diff: cfg.diff, halfLen: cfg.len });
+  S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
   view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
@@ -143,8 +143,42 @@ function report(end) {
   const by = {}; for (const s of S.scorers) { const k = s.team + '|' + s.name; by[k] = (by[k] || 0) + 1; }
   const list = t => Object.entries(by).filter(e => e[0].startsWith(t + '|')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0].split('|')[1] + ' ' + e[1]).join(', ');
   $('#r-sco').textContent = [list(0) && S.teams[0].abbr + ': ' + list(0), list(1) && S.teams[1].abbr + ': ' + list(1)].filter(Boolean).join('   ·   ');
-  $('#r-go').textContent = end ? 'Revanche' : '2. Halbzeit';
+  $('#r-go').textContent = end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
+  $('#r-menu').textContent = ctx ? 'Zum Menü' : 'Teams wählen';
   show('report');
+}
+
+// ---------------------------------------------------------------- Pokal: acht Teams, drei K.-o.-Runden, der Stand bleibt auf dem Gerät gespeichert
+
+const ROUNDS = ['Viertelfinale', 'Halbfinale', 'Finale'], HARDER = { leicht: 'mittel', mittel: 'schwer', schwer: 'schwer' };
+let cup = null, ctx = null;   // ctx ist gesetzt, solange ein Pokalspiel läuft
+try { cup = JSON.parse(localStorage.getItem('harz-cup') || 'null'); } catch (e) {}
+const saveCup = () => { try { localStorage.setItem('harz-cup', JSON.stringify(cup)); } catch (e) {} };
+function newCup() {
+  const others = TEAMS.filter(t => t.id !== cfg.home).sort(() => Math.random() - 0.5).slice(0, 7).map(t => t.id);
+  cup = { me: cfg.home, alive: [cfg.home, ...others], round: 0, out: false, won: false, log: [] }; saveCup();
+}
+// Ergebnis des eigenen Spiels eintragen. Die anderen Paarungen werden nach Spielstärke ausgelost.
+function cupAdvance(win) {
+  cup.log.push(ROUNDS[cup.round] + ' ' + byId(cup.me).abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + byId(cup.alive[1]).abbr);
+  if (!win) { cup.out = true; saveCup(); return; }
+  const next = [cup.me];
+  for (let i = 2; i < cup.alive.length; i += 2) { const a = byId(cup.alive[i]), b = byId(cup.alive[i + 1]); next.push(Math.random() < 1 / (1 + Math.pow(10, (b.ovr - a.ovr) / 12)) ? a.id : b.id); }
+  cup.alive = next; if (next.length === 1) cup.won = true; else cup.round++; saveCup();
+}
+function renderCup() {
+  if (!cup || !byId(cup.me) || cup.alive.some(id => !byId(id))) newCup();
+  const me = byId(cup.me), fin = cup.won || cup.out;
+  $('#c-round').textContent = cup.won ? 'Pokalsieger' : cup.out ? 'Ausgeschieden im ' + ROUNDS[cup.round] : ROUNDS[cup.round];
+  const box = $('#c-pairs'); box.textContent = '';
+  if (fin) { const row = el('div', 'pair mine'), x = el('span'); x.innerHTML = crest(me, 34); row.append(x, el('b', '', cup.won ? me.name + ' gewinnt den Pokal' : me.name + ' ist raus')); box.append(row); }
+  else for (let i = 0; i < cup.alive.length; i += 2) {
+    const a = byId(cup.alive[i]), b = byId(cup.alive[i + 1]), row = el('div', i === 0 ? 'pair mine' : 'pair'), x = el('span'), y = el('span');
+    x.innerHTML = crest(a, 24); y.innerHTML = crest(b, 24); row.append(x, el('b', '', a.name), el('i', '', 'gegen'), el('b', '', b.name), y); box.append(row);
+  }
+  $('#c-log').textContent = cup.log.join('   ·   ');
+  $('#c-go').textContent = fin ? 'Neuer Pokal' : 'Anwurf';
+  $('#c-new').style.display = fin ? 'none' : '';
 }
 
 // ---------------------------------------------------------------- Ereignisse aus der Simulation
@@ -163,7 +197,8 @@ function onEvent(e) {
   switch (e.type) {
     case 'whistle': audio.whistle(e.soft); break;
     case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
-    case 'pass': audio.pass(); break;
+    case 'pass': audio.pass(); if (e.run && e.team === view.me) toast('In den Lauf!', 700); break;
+    case 'double': if (e.team === view.me) toast('Doppeln!', 700); break;
     case 'catch': audio.catch(); break;
     case 'bounce': audio.bounce(); break;
     case 'feint': audio.feint(); break;
@@ -277,10 +312,17 @@ function boot(data) {
   click('#t-how', () => { howBack = 'hub'; show('howto'); });
   click('#t-set', () => { segs(); show('settings'); });
   click('#t-app', () => show('apphint'));
+  click('#t-cup', () => { renderCup(); show('cup'); });
+  click('#c-back', () => { renderHub(); show('hub'); });
+  click('#c-new', () => { newCup(); renderCup(); });
+  click('#c-go', () => {
+    if (cup.won || cup.out) { newCup(); renderCup(); return; }
+    ctx = { opp: cup.alive[1], diff: cup.round === 0 ? cfg.diff : cup.round === 1 ? HARDER[cfg.diff] : 'schwer' }; startMatch();
+  });
   click('#app-ok', () => show('hub')); click('#app-full', () => { fullscreen(); show('hub'); });
   click('#set-ok', () => { save(); view.cam = cfg.cam; show('hub'); });
   click('#s-back', () => { save(); renderHub(); show('hub'); });
-  click('#s-go', () => { save(); startMatch(); });
+  click('#s-go', () => { save(); ctx = null; startMatch(); });
   for (let i = 0; i < 2; i++) click('#sd' + i, () => { sel.side = i; sel.show = null; sel.country = byId(i ? cfg.away : cfg.home).country; renderSelect(); });
   click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
   const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
@@ -293,12 +335,13 @@ function boot(data) {
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
-  click('#p-quit', () => { startAttract(); renderHub(); show('hub'); });
+  click('#p-quit', () => { ctx = null; startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input.state.enabled = true; show(null); }
+    else if (ctx && S.score[0] !== S.score[1]) { cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderCup(); show('cup'); }
     else startMatch();
   });
-  click('#r-menu', () => { startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
+  click('#r-menu', () => { if (ctx) { if (S.phase === 'end' && S.score[0] !== S.score[1]) cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderHub(); show('hub'); return; } startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
   try { window.claude?.hot?.snapshot?.(() => ({ cfg })); } catch (e) {}

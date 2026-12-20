@@ -149,6 +149,9 @@ h1,h2,h3,p{margin:0}
 .seg div{display:flex;background:rgba(255,255,255,.08)} .seg button{padding:.5em .75em;font-weight:800;color:var(--text);text-transform:uppercase;letter-spacing:.04em} .seg button.on{background:var(--text);color:#111}
 .opts .go{margin-left:auto}
 
+#c-pairs{display:grid;gap:.25em}
+.pair{display:flex;align-items:center;gap:.6em;justify-content:center;font-size:.86em;opacity:.65} .pair.mine{opacity:1;font-size:1.2em;margin-bottom:.2em}
+.pair b{font-family:var(--disp);font-weight:900;text-transform:uppercase} .pair i{color:var(--mute);font-style:normal;font-size:.8em} .pair svg{display:block}
 /* Überlagerungen */
 .center{align-items:center;justify-content:center;text-align:center;gap:.8em;padding-top:1em;padding-bottom:1em}
 .center h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2em;text-transform:uppercase}
@@ -210,7 +213,7 @@ h1,h2,h3,p{margin:0}
         <button class="tile" id="t-set"><span class="k">Ton · Gegner · Wiederholung</span><strong>Einstellungen</strong></button>
       </div>
       <div class="col">
-        <div class="tile off"><span class="k">Folgt als Nächstes</span><strong>Online-Duell</strong></div>
+        <button class="tile" id="t-cup"><span class="k">Acht Teams · K.-o.</span><strong>Pokal</strong></button>
         <button class="tile" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
     </div>
@@ -238,7 +241,7 @@ h1,h2,h3,p{margin:0}
     <div class="grid4">
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
-      <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Zum Spieler am Ball wechseln</span>
+      <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Tippen: zum Spieler am Ball wechseln. Halten: ein zweiter Abwehrspieler doppelt.</span>
       <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Halten: dein Spieler deckt den Ballführer und greift zu, sobald der Ball frei ist. Im grünen Moment tippen ist sicherer.</span>
       <b>Finte · Block</b><span>Schritt zur Seite. Direkt danach Wurf: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
@@ -254,6 +257,14 @@ h1,h2,h3,p{margin:0}
       <div class="seg">Gegner <div id="o-diff2"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
     </div>
     <button class="go" id="set-ok">Fertig</button>
+  </section>
+
+  <section class="screen veil center" id="cup">
+    <p class="k" style="color:var(--sig)">Pokal · acht Teams · K.-o.</p>
+    <h2 id="c-round">Viertelfinale</h2>
+    <div id="c-pairs"></div>
+    <p class="fine" id="c-log" style="max-width:46em"></p>
+    <div class="row"><button class="go" id="c-go">Anwurf</button><button class="go ghost" id="c-new">Neu auslosen</button><button class="go ghost" id="c-back">Zurück</button></div>
   </section>
 
   <section class="screen veil center" id="apphint">
@@ -276,6 +287,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>
