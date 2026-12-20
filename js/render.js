@@ -43,7 +43,8 @@ class Figure {
     const jersey = mat(kit.main), trim = mat(kit.trim), legM = kit.pants ? mat(kit.pants) : skinM;
     const m = (g, ma, par, x, y, z) => { const o = new THREE.Mesh(g, ma); o.position.set(x || 0, y || 0, z || 0); par.add(o); return o; };
     const grp = (par, x, y, z) => { const o = new THREE.Group(); o.position.set(x || 0, y || 0, z || 0); par.add(o); return o; };
-    this.root = new THREE.Group(); this.root.scale.setScalar(1.1);
+    this.root = new THREE.Group();
+    { const w = p.gk ? 1.05 : [0.94, 1.04, 1, 1.04, 0.94, 1.15][p.role], h = p.gk ? 1.04 : p.role === 5 ? 1.03 : (p.role === 0 || p.role === 4) ? 0.96 : 1.02; this.root.scale.set(1.1 * w, 1.1 * h, 1.1 * w); }
     this.tilt = grp(this.root);
     this.hips = grp(this.tilt, 0, 0.98, 0);
     m(G.shorts, trim, this.hips, 0, -0.04, 0);
@@ -106,6 +107,8 @@ class Figure {
       T.lsz = lerp(T.lsz, 1.15, d); T.rsz = lerp(T.rsz, -1.15, d); T.lel = -0.45; T.rel = -0.45; T.lean = 0.2;
     }
     if (held && !p.gk) { T.rsx = -0.75; T.rsz = -0.2; T.rel = -1.55; }
+    if (p.drib) { const hn = clamp((b.h - 0.13) / 0.9, 0, 1); T.rsx = -0.2 - 0.6 * hn; T.rsz = -0.28; T.rel = -0.3 - 0.8 * hn; T.lean += 0.1; }
+    if (p.feint > 0) { const side = (-Math.sin(p.face) * p.vx + Math.cos(p.face) * p.vy) > 0 ? 1 : -1; T.roll = 0.32 * side; T.hipY -= 0.08; }
     if (p.gk) {
       T.hipY -= 0.08; T.lhx -= 0.3; T.rhx -= 0.3; T.lkn += 0.6; T.rkn += 0.6; T.lean = 0.12;
       T.lsz = 1.75; T.rsz = -1.75; T.lel = -0.25; T.rel = -0.25; T.lsx = -0.2; T.rsx = -0.2;
@@ -126,7 +129,7 @@ class Figure {
     }
     // weich überblenden
     const C = this.c, f = Math.min(1, dt * (p.shot || p.armT > 0 || p.dive || p.blockT > 0 ? 26 : 14));
-    for (const key in C) C[key] += (T[key] - C[key]) * f;
+    for (const key in C) C[key] += (T[key] - C[key]) * (key === 'rsx' || key === 'rel' ? Math.min(1, f * (p.drib ? 2.2 : 1)) : f);
     this.root.position.set(wx, p.h, wz);
     this.root.rotation.y = Math.PI / 2 - p.face;
     this.tilt.rotation.z = C.roll; this.tilt.position.y = C.hipY + (C.roll ? -Math.abs(C.roll) * 0.35 : 0);
@@ -148,7 +151,7 @@ export class Arena {
     const sc = this.scene = new THREE.Scene();
     sc.background = new THREE.Color(0x06080c); sc.fog = new THREE.Fog(0x06080c, 46, 105);
     this.cam = new THREE.PerspectiveCamera(30, 2, 0.5, 200);
-    this.side = 1; this.camX = 0; this.camZ = 0; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
+    this.side = 1; this.camX = 0; this.camZ = 0; this.yaw = 0; this.fx = 0; this.fz = -1; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
     sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2030, 1.7));
     const d1 = new THREE.DirectionalLight(0xffffff, 2.3); d1.position.set(8, 30, 18); sc.add(d1);
     const d2 = new THREE.DirectionalLight(0xbcd0ff, 1.1); d2.position.set(-14, 22, -16); sc.add(d2);
@@ -244,9 +247,10 @@ export class Arena {
       const t = tex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.x = rep;
       const mats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshStandardMaterial({ color: 0x0a0c11 }));
       const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.95, 0.14), mats); m.position.set(x, 0.475, z); m.rotation.y = ry; this.scene.add(m);
-      (this.boards = this.boards || []).push(t);
+      (this.boards = this.boards || []).push(t); return m;
     };
     mk(45, 0, -11.45, 0, 1.4); mk(22.9, -22.5, 0, Math.PI / 2, 0.7); mk(22.9, 22.5, 0, -Math.PI / 2, 0.7);
+    this.nearObjs = [mk(45, 0, 11.45, Math.PI, 1.4)];
   }
 
   buildStands() {
@@ -256,6 +260,9 @@ export class Arena {
     for (const d of [-1, 1]) for (let i = 0; i < 11; i++) for (let z = -11.5; z <= 13; z += 0.64) add(d * (24.2 + i * 0.82), 1.25 + i * 0.56, z + (i % 2) * 0.32);
     const slab = new THREE.MeshStandardMaterial({ color: 0x11141b, roughness: 0.95 });
     const s1 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.4, 14), slab); s1.position.set(0, 4.0, -18.4); s1.rotation.x = 0.6; this.scene.add(s1);
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.4, 14), slab); s2.position.set(0, 4.0, 18.4); s2.rotation.x = -0.6; this.scene.add(s2); this.nearObjs.push(s2);
+    const wall2 = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall2.position.set(0, 12, 25.5); this.scene.add(wall2); this.nearObjs.push(wall2);
+    const nearSeats = []; for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) nearSeats.push([x + (i % 2) * 0.32, 1.25 + i * 0.56, 13 + i * 0.82]);
     for (const d of [-1, 1]) { const s = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 30), slab); s.position.set(d * 28.6, 3.5, 0.8); s.rotation.z = -d * 0.6; this.scene.add(s); }
     const wall = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall.position.set(0, 12, -25.5); this.scene.add(wall);
     const body = new THREE.BoxGeometry(0.46, 0.62, 0.3), head = new THREE.SphereGeometry(0.135, 6, 5);
@@ -263,7 +270,7 @@ export class Arena {
     const cloth = [0x2a3a5e, 0x40485a, 0x6b7280, 0x8a2f3a, 0x1f2937, 0xb9c2d0, 0x35506b, 0x574b3f, 0x1d4d3a];
     const skin = [0xe6c1a4, 0xc99873, 0x9a6b4c, 0xf0d2bb];
     this.crowd = [];
-    const groups = [[], [], []];
+    const groups = [[], [], [], nearSeats];
     for (const s of seats) groups[(Math.random() * 3) | 0].push(s);
     const o = new THREE.Object3D(), col = new THREE.Color();
     for (const gp of groups) {
@@ -274,7 +281,7 @@ export class Arena {
         bi.setColorAt(i, col.setHex(cloth[(Math.random() * cloth.length) | 0])); hi.setColorAt(i, col.setHex(skin[(Math.random() * skin.length) | 0]));
       });
       bi.userData.seats = gp; this.scene.add(bi); this.scene.add(hi);
-      this.crowd.push({ bi, hi, ph: Math.random() * 6 });
+      this.crowd.push({ bi, hi, ph: Math.random() * 6 }); if (gp === nearSeats) this.nearObjs.push(bi, hi);
     }
     this.fanMat = bm;
   }
@@ -352,7 +359,7 @@ export class Arena {
       const f = new Figure(kit, p); this.figs.push(f); this.players.add(f.root); this.scene.add(f.blob);
     }
     this.kits = kits; this.colorCrowd(kits[0].main, kits[1].main);
-    this.camX = 0; this.camZ = 0; this.hist.length = 0; this.tagId = -1;
+    this.camX = 0; this.camZ = 0; this.yaw = S.poss === 0 ? 0 : Math.PI; this.hist.length = 0; this.tagId = -1;
   }
 
   resize(w, h) { this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
@@ -419,16 +426,33 @@ export class Arena {
       this.conf.geometry.attributes.position.needsUpdate = true; this.conf.material.opacity = Math.min(1, this.confT);
     } else this.conf.material.opacity = 0;
     // Kamera
-    const lead = clamp(bx + b.vx * 0.25, -20, 20) * 0.8;
-    this.camX += (clamp(lead, -10.5, 10.5) - this.camX) * Math.min(1, dt * 3.2);
-    const nearGoal = clamp((Math.abs(bx) - 9) / 9, 0, 1);
     const aspect = this.cam.aspect, wide = clamp((2.1 - aspect) / 0.8, 0, 1);
-    this.cam.fov = lerp(24.5, 23, nearGoal) + wide * 9; this.cam.updateProjectionMatrix();
-    this.camZ += (bz - this.camZ) * Math.min(1, dt * 2.5);
     this.shake = Math.max(0, this.shake - dt);
     const sh = this.shake * 0.5, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
-    this.cam.position.set(this.camX + sx, 11.5 + sy, side * 23.5 + this.camZ * 0.25);
-    this.cam.lookAt(this.camX * 0.94, 0.7, side * 1 + this.camZ * 0.45);
+    const tv = view && view.cam === 'tv';
+    for (const o of this.nearObjs) o.visible = !tv;
+    if (tv) {
+      const lead = clamp(bx + b.vx * 0.25, -20, 20) * 0.8;
+      this.camX += (clamp(lead, -10.5, 10.5) - this.camX) * Math.min(1, dt * 3.2);
+      this.camZ += (bz - this.camZ) * Math.min(1, dt * 2.5);
+      const nearGoal = clamp((Math.abs(bx) - 9) / 9, 0, 1);
+      this.cam.fov = lerp(24.5, 23, nearGoal) + wide * 9; this.cam.updateProjectionMatrix();
+      this.cam.position.set(this.camX + sx, 11.5 + sy, 23.5 + this.camZ * 0.25);
+      this.cam.lookAt(this.camX * 0.94, 0.7, 1 + this.camZ * 0.45);
+      this.fx = 0; this.fz = -1;
+    } else {
+      // Action-Kamera: immer hinter dem Angriff, Blick aufs Tor. Bei Ballwechsel schwenkt sie herum.
+      const want = S.poss === 0 ? 0 : Math.PI;
+      let d = want - this.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      this.yaw += d * Math.min(1, dt * 2.4);
+      const fx = Math.cos(this.yaw), fz = Math.sin(this.yaw);
+      this.fx = fx; this.fz = fz;
+      this.camX += (bx - this.camX) * Math.min(1, dt * 4); this.camZ += (bz - this.camZ) * Math.min(1, dt * 3);
+      const D = 12.5 + wide * 5, H = 7.4;
+      this.cam.fov = 40 + wide * 8; this.cam.updateProjectionMatrix();
+      this.cam.position.set(clamp(this.camX - fx * D, -27, 27) + sx, H + sy, this.camZ * 0.55 - fz * D);
+      this.cam.lookAt(this.camX + fx * 5.5, 0.9, this.camZ * 0.7 + fz * 5.5);
+    }
   }
 
   render(dtReal) {

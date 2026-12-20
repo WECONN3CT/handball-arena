@@ -1,18 +1,21 @@
-// Ablauf: Menü, Teamwahl, Spielschleife, Anzeige.
+// Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
 import { createMatch, step, nextHalf, displayClock } from './sim.js';
 import { Arena } from './render.js';
-import { TEAMS, POS, pickKits } from './teams.js';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js';
 import { createInput } from './input.js';
 import { audio } from './audio.js';
 
 const $ = s => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const app = $('#app');
-const cfg = { home: 4, away: 0, diff: 'mittel', len: 150, sound: true };
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('hba-cfg') || '{}')); } catch (e) {}
-const save = () => { try { localStorage.setItem('hba-cfg', JSON.stringify(cfg)); } catch (e) {} };
+const byId = id => TEAMS.find(t => t.id === id);
+const cfg = { home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'action' };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('hba-cfg2') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('hba-cfg2', JSON.stringify(cfg)); } catch (e) {} };
 
 let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc = 0, last = 0, seenHow = false;
-const view = { human: [false, false], me: 0 };
+const view = { human: [false, false], me: 0, cam: 'action' };
+const sel = { side: 0, country: 'de', show: null };
 
 // ---------------------------------------------------------------- Layout (immer Querformat, kein Zoom)
 
@@ -21,52 +24,102 @@ function layout() {
   const aw = rot ? h : w, ah = rot ? w : h;
   app.style.width = aw + 'px'; app.style.height = ah + 'px';
   app.style.transform = rot ? `translate(${w}px,0) rotate(90deg)` : 'none';
-  app.style.fontSize = Math.max(10.5, Math.min(22, ah / 26, aw / 52)) + 'px';
+  app.classList.toggle('rot', rot);
+  app.style.fontSize = Math.max(10, Math.min(22, ah / 25, aw / 54)) + 'px';
   if (input) input.state.rot = rot;
   if (arena) arena.resize(aw, ah);
 }
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['menu', 'select', 'howto', 'pause', 'report'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
-let howBack = 'menu';
+let howBack = 'hub';
+
+function segs() {
+  const set = (id, v) => { for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
+  set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-cam', cfg.cam); set('#o-snd', cfg.sound ? 1 : 0);
+}
+
+function renderHub() {
+  const a = byId(cfg.home), b = byId(cfg.away);
+  $('#hub-c0').innerHTML = crest(a, 44); $('#hub-c1').innerHTML = crest(b, 44);
+  $('#hub-mu').textContent = a.name + ' · ' + b.name;
+}
+
+function flagCss(c) {
+  if (c.css) return c.css;
+  const [x, y, z] = c.flag, d = c.dir === 'h' ? 'to bottom' : 'to right';
+  return `linear-gradient(${d},${x} 33.3%,${y} 33.3% 66.6%,${z} 66.6%)`;
+}
+
+function renderSelect() {
+  const teams = [byId(cfg.home), byId(cfg.away)];
+  teams.forEach((t, i) => { const b = $('#sd' + i); b.classList.toggle('on', sel.side === i); b.firstElementChild.innerHTML = crest(t, 26); b.querySelector('b').textContent = t.name; });
+  const lands = $('#lands'); lands.textContent = '';
+  for (const c of COUNTRIES) {
+    const b = el('button', c.id === sel.country ? 'on' : ''), f = el('span', 'flag'), d = el('div');
+    f.style.background = flagCss(c); d.append(el('b', '', c.name), el('small', '', c.league)); b.append(f, d);
+    b.addEventListener('click', () => { audio.click(); sel.country = c.id; renderSelect(); });
+    lands.append(b);
+  }
+  const clubs = $('#clubs'); clubs.textContent = '';
+  const other = sel.side === 0 ? cfg.away : cfg.home, mine = sel.side === 0 ? cfg.home : cfg.away;
+  for (const t of TEAMS.filter(t => t.country === sel.country)) {
+    const b = el('button', (t.id === mine ? 'on ' : '') + (t.id === other ? 'taken' : ''));
+    const cr = el('div'); cr.innerHTML = crest(t, 34);
+    b.append(cr, el('span', '', t.name), el('em', '', t.ovr));
+    b.addEventListener('click', () => {
+      audio.click(); sel.show = t.id;
+      if (t.id !== other) { if (sel.side === 0) cfg.home = t.id; else cfg.away = t.id; }
+      renderSelect();
+    });
+    clubs.append(b);
+  }
+  renderSheet(byId(sel.show || mine));
+  segs();
+}
+
+const SPOT = [[11, 30], [25, 70], [50, 81], [75, 70], [89, 30], [50, 49], [50, 14]];
+function renderSheet(t) {
+  const sh = $('#sheet'); sh.textContent = '';
+  const top = el('div', 'sh-top'), cr = el('div'), nm = el('div'), ov = el('div', 'ovr', t.ovr);
+  cr.innerHTML = crest(t, 40);
+  const c = COUNTRIES.find(c => c.id === t.country);
+  nm.append(el('h3', '', t.name), el('span', 'k', c.name + ' · ' + c.league.split(' · ')[0])); ov.append(el('small', '', 'GESAMT'));
+  top.append(cr, nm, ov);
+  const bars = el('div', 'bars');
+  for (const [lab, v] of [['Angriff', t.att], ['Abwehr', t.def], ['Torwart', t.gk]]) { const d = el('div'), i = el('i'), b = el('b'); b.style.width = Math.max(4, (v - 60) / 39 * 100) + '%'; i.append(b); d.append(el('span', '', lab), el('b', '', v), i); bars.append(d); }
+  const court = el('div', 'court'); court.append(el('span', 'k tag', 'Beste Sieben'));
+  t.start.forEach((p, k) => {
+    const ch = el('div', 'chip'), u = el('u', '', p.ovr);
+    ch.style.left = SPOT[k][0] + '%'; ch.style.top = SPOT[k][1] + '%';
+    if (k === 6) { u.style.setProperty('--kc', '#c6f432'); u.style.setProperty('--kt', '#111'); } else { u.style.setProperty('--kc', t.kit.main); u.style.setProperty('--kt', t.kit.num); }
+    ch.append(u, el('b', '', p.short), el('small', '', POS[k] + ' · ' + p.num)); court.append(ch);
+  });
+  const bench = el('p', 'bench'); bench.append(el('b', '', 'Bank: '), document.createTextNode(t.bench.map(p => p.short + ' ' + p.ovr).join(' · ')));
+  sh.append(top, bars, court, bench);
+}
 
 function startAttract() {
   const a = TEAMS[(Math.random() * TEAMS.length) | 0]; let b = a; while (b === a) b = TEAMS[(Math.random() * TEAMS.length) | 0];
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [false, false], diff: 'mittel', halfLen: 120 });
-  view.human = [false, false]; arena.setMatch(S, kits); mode = 'attract'; paused = false;
+  view.human = [false, false]; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'attract'; paused = false;
   app.classList.remove('playing'); if (input) input.state.enabled = false;
 }
 
 function startMatch() {
-  const a = TEAMS[cfg.home], b = TEAMS[cfg.away];
+  const a = byId(cfg.home), b = byId(cfg.away);
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [true, false], diff: cfg.diff, halfLen: cfg.len });
-  view.human = [true, false]; view.me = 0; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
+  view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
-  $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr;
+  $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr; $('#cr0').innerHTML = crest(a, 22); $('#cr1').innerHTML = crest(b, 22);
   input.reset(); input.state.enabled = true;
   app.classList.add('playing'); show(null);
   audio.start(); audio.setOn(cfg.sound);
   if (!seenHow) { seenHow = true; howBack = 'game'; paused = true; show('howto'); }
-}
-
-function renderSelect() {
-  [cfg.home, cfg.away].forEach((ti, i) => {
-    const t = TEAMS[ti], c = $('#c' + i);
-    c.style.setProperty('--kc', t.kit.main);
-    c.querySelector('.nm b').textContent = t.name;
-    c.querySelector('.str i b').style.width = ((t.rating - 70) / 25 * 100) + '%';
-    c.querySelector('.str span').textContent = t.rating;
-    const ol = c.querySelector('ol'); ol.textContent = '';
-    const order = [6, 0, 1, 2, 3, 4, 5];
-    for (const k of order) { const p = t.start[k], li = document.createElement('li'); const s = document.createElement('span'); s.textContent = POS[k]; const e = document.createElement('em'); e.textContent = p.num; li.append(s, e, document.createTextNode(p.name)); ol.append(li); }
-    for (const p of t.bench) { const li = document.createElement('li'); li.style.opacity = '.55'; const s = document.createElement('span'); s.textContent = 'Bank'; const e = document.createElement('em'); e.textContent = p.num; li.append(s, e, document.createTextNode(p.name)); ol.append(li); }
-  });
-  for (const b of $('#o-diff').children) b.classList.toggle('on', b.dataset.v === cfg.diff);
-  for (const b of $('#o-len').children) b.classList.toggle('on', +b.dataset.v === cfg.len);
 }
 
 function report(end) {
@@ -76,7 +129,7 @@ function report(end) {
   const q = t => (st.shots[t] ? Math.round(S.score[t] / st.shots[t] * 100) : 0) + ' %';
   const rows = [[st.shots[0], 'Würfe', st.shots[1]], [q(0), 'Wurfquote', q(1)], [st.saves[0], 'Paraden', st.saves[1]], [st.steals[0], 'Ballgewinne', st.steals[1]], [st.passes[0], 'Pässe', st.passes[1]], [pc + ' %', 'Ballbesitz', (100 - pc) + ' %']];
   const tab = $('#r-tab'); tab.textContent = '';
-  for (const r of rows) { const tr = document.createElement('tr'); for (const c of r) { const td = document.createElement('td'); td.textContent = c; tr.append(td); } tab.append(tr); }
+  for (const r of rows) { const tr = el('tr'); for (const c of r) tr.append(el('td', '', c)); tab.append(tr); }
   const by = {}; for (const s of S.scorers) { const k = s.team + '|' + s.name; by[k] = (by[k] || 0) + 1; }
   const list = t => Object.entries(by).filter(e => e[0].startsWith(t + '|')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0].split('|')[1] + ' ' + e[1]).join(', ');
   $('#r-sco').textContent = [list(0) && S.teams[0].abbr + ': ' + list(0), list(1) && S.teams[1].abbr + ': ' + list(1)].filter(Boolean).join('   ·   ');
@@ -88,33 +141,41 @@ function report(end) {
 
 let toastT = 0;
 function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); toastT = performance.now() + (ms || 1300); }
+function timing(e) {
+  const t = $('#timing'), good = e.q > 0.8, ok = e.q > 0.45;
+  t.textContent = good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät';
+  t.style.color = good ? 'var(--ok)' : ok ? 'var(--sig)' : 'var(--hot)';
+  t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+}
 function onEvent(e) {
   arena.event(e, S);
-  const live = mode === 'match';
+  if (mode !== 'match') return;
   switch (e.type) {
-    case 'whistle': if (live) audio.whistle(e.soft); break;
-    case 'kickoff': if (live) toast('Anwurf ' + S.teams[e.team].abbr); break;
-    case 'pass': if (live) audio.pass(); break;
-    case 'catch': if (live) audio.catch(); break;
-    case 'shot': if (live) { audio.shot(); audio.ooh(); } break;
-    case 'goal':
-      if (!live) break;
+    case 'whistle': audio.whistle(e.soft); break;
+    case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
+    case 'pass': audio.pass(); break;
+    case 'catch': audio.catch(); break;
+    case 'bounce': audio.bounce(); break;
+    case 'feint': audio.feint(); break;
+    case 'fooled': toast('Ausgetanzt!', 800); break;
+    case 'timing': if (e.team === view.me) timing(e); break;
+    case 'shot': audio.shot(); audio.ooh(); break;
+    case 'goal': {
       audio.goal();
-      { const b = $('#banner'), k = kits[e.team];
-        const light = k.main === '#f4f4f4';
-        b.style.setProperty('--bc', light ? '#14161b' : k.main); b.style.setProperty('--bt', k.main === '#f6c915' ? '#111' : '#fff');
-        $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
-        b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); }
+      const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
+      b.style.setProperty('--bc', light ? '#14161b' : k.main); b.style.setProperty('--bt', k.main === '#f6c915' || k.main === '#ffd500' || k.main === '#ffd200' ? '#111' : '#fff');
+      $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
+      b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
       try { navigator.vibrate && navigator.vibrate(e.team === view.me ? [40, 40, 120] : 60); } catch (_) {}
       break;
-    case 'save': if (live) { audio.save(); toast('Parade ' + e.name + '!'); } break;
-    case 'post': if (live) { audio.post(); toast('Pfosten!'); } break;
-    case 'block': if (live) { audio.save(); toast('Block!'); } break;
-    case 'steal': if (live) { audio.catch(); toast(e.team === view.me ? 'Ballgewinn!' : 'Ballverlust'); } break;
-    case 'passiveWarn': break;
-    case 'passive': if (live) { audio.whistle(); toast('Zeitspiel'); } break;
-    case 'restart': if (live) toast(e.kind === 'gk' ? 'Abwurf ' + S.teams[e.team].abbr : 'Einwurf ' + S.teams[e.team].abbr, 900); break;
-    case 'horn': if (live) audio.horn(); break;
+    }
+    case 'save': audio.save(); toast('Parade ' + e.name + '!'); break;
+    case 'post': audio.post(); toast('Pfosten!'); break;
+    case 'block': audio.save(); toast('Block!'); break;
+    case 'steal': audio.catch(); toast(e.team === view.me ? 'Ballgewinn!' : 'Ballverlust'); break;
+    case 'passive': audio.whistle(); toast('Zeitspiel'); break;
+    case 'restart': toast(e.kind === 'gk' ? 'Abwurf ' + S.teams[e.team].abbr : 'Einwurf ' + S.teams[e.team].abbr, 900); break;
+    case 'horn': audio.horn(); break;
   }
 }
 
@@ -127,12 +188,12 @@ function frame(now) {
   if (S && !paused) {
     acc += dt; let n = 0;
     while (acc >= STEP && n++ < 5) {
-      const inp = mode === 'match' ? [input.read(arena.side), null] : null;
+      const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), null] : null;
       step(S, STEP, inp);
       if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
       acc -= STEP;
       if (mode === 'attract') { if (S.phase === 'half') nextHalf(S); else if (S.phase === 'end') { startAttract(); break; } }
-      else if (S.phase === 'half' || S.phase === 'end') { if (!$('#report').classList.contains('on')) { setTimeout(() => report(S.phase === 'end'), 900); paused = true; input.state.enabled = false; } break; }
+      else if (S.phase === 'half' || S.phase === 'end') { setTimeout(() => report(S.phase === 'end'), 900); paused = true; input.state.enabled = false; break; }
     }
     if (acc > STEP * 5) acc = 0;
   }
@@ -141,62 +202,66 @@ function frame(now) {
   if (mode === 'match' && S) hud(now);
 }
 
-let lastClock = '', lastSc = '', lastAtk = null;
+let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1;
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
   const p = S.players[S.ctrl[0]], b = S.ball;
   const atk = S.poss === 0 && b.state !== 'loose';
-  if (atk !== lastAtk) { lastAtk = atk; $('#la').textContent = atk ? 'Pass' : 'Wechsel'; $('#lb').textContent = atk ? 'Wurf' : 'Zugriff'; }
-  $('#btn-b').style.setProperty('--p', p.charging ? Math.min(100, p.charge / 0.7 * 100) : 0);
-  $('#btn-c').style.setProperty('--s', Math.round(p.stam * 100));
+  if (atk !== lastAtk) { lastAtk = atk; $('#pad').classList.toggle('def', !atk); }
+  const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
+  if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
+  $('#stickbase').style.setProperty('--s', Math.round(p.stam * 100));
   $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && S.poss === 0);
   if (toastT && now > toastT) { toastT = 0; $('#toast').classList.remove('on'); }
 }
 
 // ---------------------------------------------------------------- Start
 
+function fullscreen() {
+  try { const e = document.documentElement, rq = e.requestFullscreen || e.webkitRequestFullscreen; const p = rq && rq.call(e); if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (_) {} setTimeout(layout, 300); }).catch(() => {}); } catch (_) {}
+}
+
 function boot(data) {
   if (boot.done) return; boot.done = true;
   if (data && data.cfg) Object.assign(cfg, data.cfg);
-  cfg.home = Math.max(0, Math.min(TEAMS.length - 1, cfg.home | 0)); cfg.away = Math.max(0, Math.min(TEAMS.length - 1, cfg.away | 0));
-  if (cfg.home === cfg.away) cfg.away = (cfg.home + 1) % TEAMS.length;
+  if (!byId(cfg.home)) cfg.home = 'thw'; if (!byId(cfg.away) || cfg.away === cfg.home) cfg.away = cfg.home === 'scm' ? 'fbe' : 'scm';
   arena = new Arena($('#gl')); input = createInput(app);
   layout(); window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 250));
-  startAttract(); renderSelect();
+  startAttract(); renderHub(); segs();
 
-  const click = (sel, fn) => $(sel).addEventListener('click', e => { audio.start(); audio.click(); fn(e); });
-  click('#m-play', () => { show('select'); });
-  click('#m-how', () => { howBack = 'menu'; show('howto'); });
-  click('#m-full', () => {
-    try { const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen; const p = rq && rq.call(el); if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (_) {} setTimeout(layout, 300); }).catch(() => {}); } catch (_) {}
-  });
-  click('#s-back', () => show('menu'));
+  const click = (s, fn) => $(s).addEventListener('click', e => { audio.start(); audio.click(); fn(e); });
+  click('#t-play', () => { sel.side = 0; sel.show = null; sel.country = byId(cfg.home).country; renderSelect(); show('select'); });
+  click('#t-how', () => { howBack = 'hub'; show('howto'); });
+  click('#t-set', () => { segs(); show('settings'); });
+  click('#t-app', () => show('apphint'));
+  click('#app-ok', () => show('hub')); click('#app-full', () => { fullscreen(); show('hub'); });
+  click('#set-ok', () => { save(); view.cam = cfg.cam; show('hub'); });
+  click('#s-back', () => { save(); renderHub(); show('hub'); });
   click('#s-go', () => { save(); startMatch(); });
-  click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else if (howBack === 'pause') show('pause'); else show('menu'); });
-  for (let i = 0; i < 2; i++) for (const b of $('#c' + i).querySelectorAll('.pick button')) b.addEventListener('click', () => {
-    audio.click(); const key = i ? 'away' : 'home', other = i ? 'home' : 'away', n = TEAMS.length;
-    do { cfg[key] = (cfg[key] + +b.dataset.d + n) % n; } while (cfg[key] === cfg[other]);
-    renderSelect();
-  });
-  for (const b of $('#o-diff').children) b.addEventListener('click', () => { cfg.diff = b.dataset.v; renderSelect(); });
-  for (const b of $('#o-len').children) b.addEventListener('click', () => { cfg.len = +b.dataset.v; renderSelect(); });
-  const pause = () => { if (mode !== 'match' || paused) return; paused = true; input.state.enabled = false; $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; show('pause'); };
+  for (let i = 0; i < 2; i++) click('#sd' + i, () => { sel.side = i; sel.show = null; sel.country = byId(i ? cfg.away : cfg.home).country; renderSelect(); });
+  click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
+  const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
+  seg('#o-diff', v => cfg.diff = v); seg('#o-diff2', v => cfg.diff = v); seg('#o-len', v => cfg.len = +v);
+  seg('#o-cam', v => { cfg.cam = v; view.cam = v; }); seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); });
+  const pause = () => { if (mode !== 'match' || paused) return; paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
+  const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; $('#p-cam').textContent = cfg.cam === 'action' ? 'Kamera: Action' : 'Kamera: TV'; };
   $('#pausebtn').addEventListener('click', pause);
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
-  click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; });
+  click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
+  click('#p-cam', () => { cfg.cam = cfg.cam === 'action' ? 'tv' : 'action'; view.cam = cfg.cam; save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
-  click('#p-quit', () => { startAttract(); show('menu'); });
+  click('#p-quit', () => { startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input.state.enabled = true; show(null); }
     else startMatch();
   });
-  click('#r-menu', () => { startAttract(); renderSelect(); show('select'); });
+  click('#r-menu', () => { startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
   try { window.claude?.hot?.snapshot?.(() => ({ cfg })); } catch (e) {}
   requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
-  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input };
+  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input, view };
 }
 
 const hot = window.claude && window.claude.hot;

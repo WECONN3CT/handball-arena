@@ -56,5 +56,7 @@ export const audio = {
   save() { this.tone(120, 0.12, 'sine', 0.4, 60); this.burst(0.08, 600, 0.3); this.swell(0.32, 0.9); },
   goal() { this.burst(0.25, 500, 0.35); this.swell(0.75, 2.4); },
   ooh() { this.swell(0.28, 0.6); },
+  bounce() { this.tone(110, 0.07, 'sine', 0.2, 55); },
+  feint() { this.burst(0.12, 1200, 0.16); },
   click() { this.tone(660, 0.05, 'triangle', 0.12); }
 };

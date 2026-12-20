@@ -60,11 +60,11 @@ export function createInput(app) {
 
   return {
     state: st,
-    // side: 1 = Kamera auf der Seite y=20 (Team 0 greift nach rechts an), -1 = gespiegelt
-    read(side) {
+    // fx, fz: Blickrichtung der Kamera auf dem Boden. Stick hoch läuft in Blickrichtung, Stick rechts nach rechts im Bild.
+    read(fx, fz) {
       const [kx, ky] = kb();
       let x = st.jx + kx, y = st.jy + ky; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-      return { mx: x * side, my: y * side, a: st.a || keys.KeyJ || keys.Space ? 1 : 0, b: st.b || keys.KeyK ? 1 : 0, c: st.c || keys.KeyL || keys.ShiftLeft || keys.ShiftRight ? 1 : 0 };
+      return { mx: -fx * y - fz * x, my: -fz * y + fx * x, a: st.a || keys.KeyJ || keys.Space ? 1 : 0, b: st.b || keys.KeyK ? 1 : 0, c: st.c || keys.KeyL || keys.ShiftLeft || keys.ShiftRight ? 1 : 0 };
     },
     reset() { st.jx = st.jy = 0; st.a = st.b = st.c = 0; pid = null; base.classList.remove('on'); }
   };

@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Handball Arena</title>
-<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man steuert eine Mannschaft der Bundesliga-Saison 2026/27 mit Stick und drei Tasten gegen den Computer, sieben gegen sieben in einer Halle mit Zuschauern und TV-Kamera. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Fußball- und Basketballspiele.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man wählt Land, Liga und Verein der Saison 2026/27, sieht die beste Sieben mit Spielwerten und spielt sieben gegen sieben gegen den Computer, mit Stick, drei Tasten, Wurf-Timing, Finten und einer Kamera hinter dem Angriff. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Basketball- und Fußballspiele.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Handball">
 <meta name="theme-color" content="#06080c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -18,8 +19,8 @@
 /* Plan: eine Welt, dunkle Halle. Das Spielfeld ist der Held, die Oberfläche liegt als TV-Grafik darüber:
    schräg geschnittene Tafeln, Stadionschrift, ein einziges Signalgelb (Ballfarbe) für alles, was man drücken soll. */
 :root{
-  --ink:#06080c; --panel:rgba(12,15,21,.84); --edge:rgba(255,255,255,.14); --text:#f3f5f8; --mute:#97a1b3;
-  --sig:#ffd23a; --hot:#ff4b3a; --home:#14a04f; --away:#f4f4f4;
+  --ink:#06080c; --panel:rgba(13,16,23,.86); --panel2:rgba(255,255,255,.07); --edge:rgba(255,255,255,.13); --text:#f3f5f8; --mute:#98a2b4;
+  --sig:#ffd23a; --hot:#ff4b3a; --ok:#39d98a; --home:#14a04f; --away:#f4f4f4; --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px); --sb:env(safe-area-inset-bottom,0px);
   --disp:"Big Shoulders Display","Arial Narrow",Impact,sans-serif; --body:"Sofia Sans Semi Condensed","Arial Narrow",system-ui,sans-serif;
   color-scheme:dark;
 }
@@ -27,99 +28,127 @@
 html,body{height:100%;margin:0;background:var(--ink);color:var(--text);overflow:hidden;overscroll-behavior:none;font-family:var(--body);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #app{position:fixed;left:0;top:0;transform-origin:0 0;overflow:hidden;touch-action:none;font-size:15px;background:var(--ink)}
+#app.rot{--sl:0px;--sr:0px;--sb:0px}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-button:focus-visible{outline:.15em solid var(--sig);outline-offset:.15em}
-.skew{transform:skewX(-10deg)} .skew>*{transform:skewX(10deg)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible{outline:.15em solid var(--sig);outline-offset:.12em}
+h1,h2,h3,p{margin:0}
+.k{font-weight:800;font-size:.68em;letter-spacing:.11em;text-transform:uppercase;color:var(--mute)}
 
 /* ---------- Anzeige im Spiel ---------- */
 #hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s}
 #app.playing #hud{opacity:1}
-#score{position:absolute;top:.7em;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:.22em;font-family:var(--disp);font-weight:900;font-variant-numeric:tabular-nums}
-#score .t{display:flex;align-items:center;gap:.5em;background:var(--panel);padding:.18em .75em;border-bottom:.2em solid var(--home);backdrop-filter:blur(6px)}
-#score .t.away{border-color:var(--away);flex-direction:row-reverse}
-#score .ab{font-size:1.25em;letter-spacing:.04em}
-#score .n{font-size:1.9em;line-height:1;min-width:1.1em;text-align:center}
+#score{position:absolute;top:.6em;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:.2em;font-family:var(--disp);font-weight:900;font-variant-numeric:tabular-nums;filter:drop-shadow(0 .2em .6em rgba(0,0,0,.5))}
+#score .t{display:flex;align-items:center;gap:.45em;background:var(--panel);padding:.15em .7em .15em .45em;border-bottom:.2em solid var(--home)}
+#score .t.away{border-color:var(--away);flex-direction:row-reverse;padding:.15em .45em .15em .7em}
+#score .t svg{display:block} #score .ab{font-size:1.2em;letter-spacing:.04em} #score .n{font-size:1.9em;line-height:1;min-width:1.05em;text-align:center}
 #score .mid{background:var(--sig);color:#111;padding:.1em .7em;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
-#score .clock{font-size:1.35em} #score .hz{font-family:var(--body);font-weight:800;font-size:.62em;letter-spacing:.08em}
-#passive{position:absolute;top:6.6em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.8em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
+#score .clock{font-size:1.3em} #score .hz{font-family:var(--body);font-weight:800;font-size:.6em;letter-spacing:.08em}
+#passive{position:absolute;top:3.7em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.74em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
 #passive.on{opacity:1}
-#toast{position:absolute;top:3.5em;left:50%;transform:translate(-50%,-.4em);font-family:var(--disp);font-weight:900;font-size:1.25em;background:rgba(6,8,12,.6);padding:.05em .6em;letter-spacing:.03em;text-transform:uppercase;text-shadow:0 .08em .5em rgba(0,0,0,.9);opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap}
+#toast{position:absolute;top:5.1em;left:50%;transform:translate(-50%,-.4em);font-family:var(--disp);font-weight:900;font-size:1.2em;letter-spacing:.03em;text-transform:uppercase;background:rgba(6,8,12,.62);padding:.06em .6em;opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#banner{position:absolute;left:-5%;right:-5%;top:36%;height:4.6em;display:flex;align-items:center;justify-content:center;gap:1.2em;background:linear-gradient(90deg,transparent,var(--bc,#14a04f) 18%,var(--bc,#14a04f) 82%,transparent);transform:skewY(-3deg) scaleX(0);opacity:0;font-family:var(--disp);font-weight:900;color:var(--bt,#fff)}
+#timing{position:absolute;right:calc(9.6em + var(--sr));bottom:8.4em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;opacity:0;text-shadow:0 .08em .4em #000}
+#timing.on{animation:tim .9s ease-out both} @keyframes tim{0%{opacity:0;transform:translateY(.4em) scale(.8)}18%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-.5em)}}
+#banner{position:absolute;left:-5%;right:-5%;top:36%;height:4.6em;display:flex;align-items:center;justify-content:center;gap:1.1em;background:linear-gradient(90deg,transparent,var(--bc,#14a04f) 18%,var(--bc,#14a04f) 82%,transparent);transform:skewY(-3deg) scaleX(0);opacity:0;font-family:var(--disp);font-weight:900;color:var(--bt,#fff)}
 #banner.on{animation:ban 2.5s cubic-bezier(.2,.9,.2,1) both}
 @keyframes ban{0%{transform:skewY(-3deg) scaleX(0);opacity:0}10%{transform:skewY(-3deg) scaleX(1);opacity:1}82%{transform:skewY(-3deg) scaleX(1);opacity:1}100%{transform:skewY(-3deg) scaleX(1.1);opacity:0}}
-#banner .tor{font-size:3.9em;font-style:italic;letter-spacing:.02em;line-height:1}
-#banner .who{font-size:1.7em;line-height:1.05;text-transform:uppercase} #banner .who small{display:block;font-family:var(--body);font-weight:800;font-size:.5em;letter-spacing:.1em;opacity:.85}
-#pausebtn{position:absolute;top:.7em;right:.9em;width:2.5em;height:2.5em;background:var(--panel);border:1px solid var(--edge);pointer-events:auto;display:grid;place-items:center}
+#banner .tor{font-size:3.9em;font-style:italic;line-height:1} #banner .who{font-size:1.7em;line-height:1.05;text-transform:uppercase} #banner .who small{display:block;font-family:var(--body);font-weight:800;font-size:.5em;letter-spacing:.1em;opacity:.85}
+#pausebtn{position:absolute;top:.6em;right:calc(.8em + var(--sr));width:2.5em;height:2.5em;background:var(--panel);border:1px solid var(--edge);pointer-events:auto;display:grid;place-items:center}
 #pausebtn i{width:.8em;height:.9em;border-left:.26em solid #fff;border-right:.26em solid #fff}
 
 /* ---------- Steuerung ---------- */
 #pad{position:absolute;inset:0;display:none}
 #app.playing #pad{display:block}
-#stickzone{position:absolute;left:0;top:18%;bottom:0;width:48%}
-#stickbase{position:absolute;width:7.6em;height:7.6em;margin:-3.8em 0 0 -3.8em;border-radius:50%;border:.14em solid rgba(255,255,255,.4);background:rgba(10,12,18,.28);left:16%;top:74%;opacity:.5;transition:opacity .15s;pointer-events:none}
+#stickzone{position:absolute;left:0;top:16%;bottom:0;width:48%}
+#stickbase{position:absolute;width:7.8em;height:7.8em;margin:-3.9em 0 0 -3.9em;border-radius:50%;left:calc(7.2em + var(--sl));top:calc(100% - 6em);pointer-events:none;opacity:.62;transition:opacity .15s;
+  background:radial-gradient(circle,rgba(255,255,255,.03) 54%,rgba(255,255,255,.13) 56%,rgba(10,13,20,.34) 58%,rgba(10,13,20,.34) 96%,rgba(255,255,255,.5) 97%);box-shadow:0 .3em 1.2em rgba(0,0,0,.35)}
 #stickbase.on{opacity:1}
-#stickknob{position:absolute;left:50%;top:50%;width:3.3em;height:3.3em;margin:-1.65em 0 0 -1.65em;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 .2em .8em rgba(0,0,0,.5)}
-.btn{position:absolute;border-radius:50%;display:grid;place-items:center;text-align:center;font-family:var(--disp);font-weight:900;letter-spacing:.04em;line-height:1;text-transform:uppercase;background:rgba(10,12,18,.4);border:.14em solid rgba(255,255,255,.75);touch-action:none}
-.btn.down{background:rgba(255,255,255,.3);transform:scale(.94)}
-#btn-b{right:1.3em;bottom:1.5em;width:6.2em;height:6.2em;font-size:1.02em;border-color:var(--sig);color:var(--sig);background:conic-gradient(var(--sig) calc(var(--p,0)*1%),rgba(10,12,18,.55) 0)}
-#btn-b span{background:rgba(10,12,18,.78);border-radius:50%;width:84%;height:84%;display:grid;place-items:center}
-#btn-a{right:8.6em;bottom:1.1em;width:5em;height:5em;font-size:.92em}
-#btn-c{right:1.9em;bottom:8.6em;width:4.4em;height:4.4em;font-size:.86em;border-color:#5fd0ff;color:#5fd0ff;background:linear-gradient(to top,rgba(95,208,255,.42) calc(var(--s,100)*1%),rgba(10,12,18,.4) 0)}
+#stickbase::before{content:"";position:absolute;inset:-.45em;border-radius:50%;background:conic-gradient(#5fd0ff calc(var(--s,100)*1%),rgba(255,255,255,.1) 0);-webkit-mask:radial-gradient(circle,transparent 66%,#000 67%);mask:radial-gradient(circle,transparent 66%,#000 67%);opacity:.9}
+#stickknob{position:absolute;left:50%;top:50%;width:3.4em;height:3.4em;margin:-1.7em 0 0 -1.7em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d2e2 60%,#8d98ad);box-shadow:0 .25em .9em rgba(0,0,0,.55),inset 0 -.15em .3em rgba(0,0,0,.25)}
+.btn{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;color:#fff;
+  background:radial-gradient(circle at 50% 28%,rgba(255,255,255,.2),rgba(12,15,22,.52) 62%);border:.1em solid rgba(255,255,255,.55);box-shadow:0 .3em 1.1em rgba(0,0,0,.4),inset 0 .08em 0 rgba(255,255,255,.3);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);transition:transform .06s}
+.btn svg{width:1.9em;height:1.9em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn b{font-family:var(--disp);font-weight:900;font-size:.72em;letter-spacing:.09em;text-transform:uppercase;line-height:1}
+.btn.down{transform:scale(.92);background:radial-gradient(circle at 50% 28%,rgba(255,255,255,.5),rgba(40,48,66,.7) 62%)}
+.btn .at,.btn .df{flex-direction:column;align-items:center;gap:.12em;pointer-events:none} .btn .at{display:flex} .btn .df{display:none}
+#pad.def .btn .df{display:flex} #pad.def .btn .at{display:none}
+#btn-b{right:calc(1.3em + var(--sr));bottom:calc(1.3em + var(--sb));width:6.6em;height:6.6em;color:var(--sig);border-color:rgba(255,210,58,.9)}
+#btn-b svg.ic{width:2.3em;height:2.3em}
+#meter{position:absolute;left:-.5em;top:-.5em;width:calc(100% + 1em);height:calc(100% + 1em);transform:rotate(-90deg);pointer-events:none;stroke-width:5}
+#btn-a{right:calc(8.7em + var(--sr));bottom:calc(.9em + var(--sb));width:5.1em;height:5.1em}
+#btn-c{right:calc(5.9em + var(--sr));bottom:calc(7em + var(--sb));width:4.7em;height:4.7em;color:#8fe1ff;border-color:rgba(143,225,255,.75)}
 
 /* ---------- Bildschirme ---------- */
-.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;padding-left:var(--sl);padding-right:var(--sr)}
 .screen.on{display:flex}
-h1,h2,h3,p{margin:0}
-#menu{justify-content:space-between;padding:1.6em 2.2em 1.2em;background:linear-gradient(90deg,rgba(6,8,12,.94) 0,rgba(6,8,12,.72) 38%,rgba(6,8,12,.08) 72%)}
-#menu h1{font-family:var(--disp);font-weight:900;font-style:italic;font-size:4.9em;line-height:.84;letter-spacing:.005em;text-transform:uppercase}
-#menu h1 b{display:block;color:var(--sig)}
-#menu .sub{margin-top:.7em;font-weight:600;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;font-size:.82em}
-.acts{display:flex;flex-direction:column;gap:.5em;align-items:flex-start}
-.go{font-family:var(--disp);font-weight:900;font-size:1.55em;letter-spacing:.04em;text-transform:uppercase;background:var(--sig);color:#111;padding:.32em 1.5em .32em 1em;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 100%,0 100%)}
-.go:active{filter:brightness(.85)}
-.go.ghost{background:rgba(255,255,255,.1);color:var(--text);font-size:1.1em}
-.go.off{background:rgba(255,255,255,.06);color:var(--mute);font-size:1.1em;cursor:default}
-.fine{font-size:.68em;color:var(--mute);max-width:46em;line-height:1.35}
-
-#select,#report,#pause,#howto{background:rgba(6,8,12,.9);backdrop-filter:blur(5px);padding:1em 1.6em;gap:.7em}
-.bar{display:flex;align-items:center;justify-content:space-between;gap:1em}
-.bar h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.9em;text-transform:uppercase;letter-spacing:.02em}
+.go{font-family:var(--disp);font-weight:900;font-size:1.45em;letter-spacing:.04em;text-transform:uppercase;background:var(--sig);color:#111;padding:.3em 1.5em .3em 1em;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 100%,0 100%);white-space:nowrap}
+.go:active{filter:brightness(.85)} .go.ghost{background:rgba(255,255,255,.12);color:var(--text);font-size:1.05em}
 .x{font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.8em;color:var(--mute);padding:.5em .2em}
-.duel{flex:1;min-height:0;display:grid;grid-template-columns:1fr auto 1fr;gap:.9em;align-items:stretch}
-.vs{align-self:center;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.6em;color:var(--mute)}
-.card{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);border-top:.3em solid var(--kc,#fff)}
-.card .pick{display:flex;align-items:center;gap:.4em;padding:.35em .5em}
-.card .pick button{width:2.3em;height:2.3em;flex:none;background:rgba(255,255,255,.1);font-family:var(--disp);font-weight:900;font-size:1.2em}
-.card .nm{flex:1;min-width:0;text-align:center}
-.card .nm b{display:block;font-family:var(--disp);font-weight:900;font-size:1.3em;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .nm small{font-size:.66em;font-weight:800;letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
-.card .str{display:flex;align-items:center;gap:.5em;padding:0 .7em .35em;font-size:.66em;font-weight:800;letter-spacing:.08em;color:var(--mute);text-transform:uppercase}
-.card .str i{flex:1;height:.34em;background:rgba(255,255,255,.12)} .card .str i b{display:block;height:100%;background:var(--sig)}
-.card ol{list-style:none;margin:0;padding:.1em .7em .4em;overflow-y:auto;touch-action:pan-y;flex:1;min-height:0;font-size:.82em;border-top:1px solid var(--edge);columns:2;column-gap:1em}
-.card li{display:flex;gap:.45em;padding:.13em 0;break-inside:avoid;white-space:nowrap;overflow:hidden}
-.card li span{flex:none;width:2.5em;color:var(--mute);font-weight:800;font-size:.86em} .card li em{flex:none;width:1.5em;font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
-.opts{display:flex;align-items:center;gap:1.1em;flex-wrap:wrap}
-.seg{display:flex;align-items:center;gap:.5em;font-size:.72em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
-.seg div{display:flex;background:rgba(255,255,255,.08)}
-.seg button{padding:.5em .8em;font-weight:800;color:var(--text);text-transform:uppercase;letter-spacing:.04em}
-.seg button.on{background:var(--text);color:#111}
+.fine{font-size:.64em;color:var(--mute);line-height:1.35}
+.veil{background:rgba(6,8,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* Startbildschirm */
+#hub{background:linear-gradient(180deg,rgba(6,8,12,.86) 0,rgba(6,8,12,.3) 30%,rgba(6,8,12,.5) 58%,rgba(6,8,12,.95) 100%);padding-top:.9em;padding-bottom:.6em;gap:.5em}
+#hub>*{margin-left:1.6em;margin-right:1.6em}
+.top{display:flex;align-items:center;gap:1em}
+.mark{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.1em;line-height:.9;text-transform:uppercase} .mark b{color:var(--sig)}
+.top .k{margin-left:auto}
+.tiles{flex:1;min-height:0;display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:.6em;align-items:end}
+.tiles .col{display:grid;gap:.6em}
+.tile{display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;background:var(--panel);border:1px solid var(--edge);border-left:.28em solid rgba(255,255,255,.28);padding:.6em .8em;min-height:4.2em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);position:relative;overflow:hidden}
+.tile strong{font-family:var(--disp);font-weight:900;font-size:1.35em;text-transform:uppercase;line-height:1}
+.tile:active{background:rgba(40,46,60,.9)} .tile.off{opacity:.55}
+.tile.main{border-left-color:var(--sig);min-height:9.6em;padding:.8em 1em}
+.tile.main::after{content:"";position:absolute;right:-2em;top:-2em;width:9em;height:16em;background:linear-gradient(120deg,transparent 40%,rgba(255,210,58,.16));transform:skewX(-14deg)}
+.mu{display:flex;align-items:center;gap:.7em;margin:.1em 0 .3em} .mu i{font-family:var(--disp);font-weight:900;font-style:italic;color:var(--mute);font-size:1.2em}
+.tile.main strong{font-size:1.5em} .tile.main em{align-self:flex-start;margin-top:.35em;font-style:normal;font-family:var(--disp);font-weight:900;text-transform:uppercase;letter-spacing:.05em;background:var(--sig);color:#111;padding:.18em 1.2em .18em .7em;clip-path:polygon(0 0,100% 0,calc(100% - .6em) 100%,0 100%);font-size:1.15em}
+
+/* Teamwahl */
+#select{padding-top:.55em;padding-bottom:.5em;gap:.45em} #select>*{margin-left:1.1em;margin-right:1.1em}
+.bar{display:flex;align-items:center;gap:.8em}
+.bar h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.6em;text-transform:uppercase}
+.sides{display:flex;align-items:center;gap:.5em;margin-left:auto} .sides i{font-family:var(--disp);font-weight:900;font-style:italic;color:var(--mute)}
+.side{display:flex;align-items:center;gap:.5em;background:var(--panel2);border:1px solid var(--edge);padding:.22em .7em .22em .4em;min-width:11.5em}
+.side.on{border-color:var(--sig);background:rgba(255,210,58,.12)} .side b{display:block;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.02em;line-height:1;white-space:nowrap;max-width:9.5em;overflow:hidden;text-overflow:ellipsis}
+.pick3{flex:1;min-height:0;display:grid;grid-template-columns:11em 1fr 21em;gap:.5em}
+.pane{min-height:0;overflow-y:auto;touch-action:pan-y;background:var(--panel2);border:1px solid var(--edge)}
+#lands button{display:flex;align-items:center;gap:.55em;width:100%;padding:.42em .6em;border-left:.25em solid transparent}
+#lands button.on{background:rgba(255,255,255,.1);border-left-color:var(--sig)} #lands b{display:block;font-weight:800;font-size:.92em;line-height:1.1} #lands small{display:block;font-size:.62em;color:var(--mute);line-height:1.2}
+.flag{flex:none;width:1.7em;height:1.15em;border-radius:.12em;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+#clubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(6.4em,1fr));gap:.35em;padding:.4em;align-content:start}
+#clubs button{display:flex;flex-direction:column;align-items:center;gap:.2em;padding:.45em .2em .35em;background:rgba(255,255,255,.05);border:1px solid transparent;position:relative}
+#clubs button.on{border-color:var(--sig);background:rgba(255,210,58,.12)} #clubs button.taken{opacity:.35}
+#clubs span{font-weight:800;font-size:.68em;line-height:1.1;text-align:center;height:2.2em;overflow:hidden} #clubs em{position:absolute;top:.2em;right:.3em;font-style:normal;font-family:var(--disp);font-weight:900;font-size:.95em;color:var(--sig)}
+#sheet{padding:.5em .6em;display:flex;flex-direction:column;gap:.4em}
+.sh-top{display:flex;align-items:center;gap:.6em} .sh-top h3{font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.25em;line-height:1} .sh-top .ovr{margin-left:auto;font-family:var(--disp);font-weight:900;font-size:1.9em;color:var(--sig);line-height:1;text-align:right} .sh-top .ovr small{display:block;font-family:var(--body);font-weight:800;font-size:.3em;letter-spacing:.1em;color:var(--mute)}
+.bars{display:grid;grid-template-columns:repeat(3,1fr);gap:.7em;font-size:.68em;font-weight:800} .bars div{display:grid;grid-template-columns:1fr auto;gap:.15em} .bars i{grid-column:1/3;height:.4em;background:rgba(255,255,255,.12)} .bars i b{display:block;height:100%;background:var(--sig)} .bars span{color:var(--mute);letter-spacing:.08em;text-transform:uppercase}
+.court{position:relative;flex:none;height:10.2em;background:linear-gradient(180deg,#232936,#1b202b);border:1px solid var(--edge);overflow:hidden}
+.court .tag{position:absolute;left:.5em;bottom:.3em;z-index:1;font-size:.56em}
+.court::before{content:"";position:absolute;left:50%;top:-11.6em;width:17em;height:17em;margin-left:-8.5em;border-radius:50%;background:#1d58c9;border:.12em solid #fff}
+.court::after{content:"";position:absolute;left:50%;top:-15.2em;width:25em;height:23.4em;margin-left:-12.5em;border-radius:50%;border:.1em dashed rgba(255,255,255,.7)}
+.chip{position:absolute;z-index:1;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;width:5.2em;line-height:1}
+.chip u{text-decoration:none;font-family:var(--disp);font-weight:900;font-size:1.05em;background:var(--kc,#fff);color:var(--kt,#111);min-width:1.9em;text-align:center;padding:.12em .2em;border:.1em solid rgba(255,255,255,.85);border-radius:.25em}
+.chip b{font-weight:800;font-size:.62em;margin-top:.2em;white-space:nowrap;max-width:6.6em;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000} .chip small{font-size:.54em;color:var(--mute);font-weight:800;letter-spacing:.06em}
+.bench{font-size:.68em;color:var(--mute);line-height:1.45} .bench b{color:var(--text);font-weight:800}
+.opts{display:flex;align-items:center;gap:.9em}
+.seg{display:flex;align-items:center;gap:.45em;font-size:.68em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.seg div{display:flex;background:rgba(255,255,255,.08)} .seg button{padding:.5em .75em;font-weight:800;color:var(--text);text-transform:uppercase;letter-spacing:.04em} .seg button.on{background:var(--text);color:#111}
 .opts .go{margin-left:auto}
 
-#report{align-items:center;justify-content:center;text-align:center}
-#report .kick{font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:.78em;color:var(--sig)}
+/* Überlagerungen */
+.center{align-items:center;justify-content:center;text-align:center;gap:.8em;padding-top:1em;padding-bottom:1em}
+.center h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2em;text-transform:uppercase}
+.row{display:flex;gap:.6em;justify-content:center;flex-wrap:wrap}
+.grid4{display:grid;grid-template-columns:auto auto auto;gap:.4em 1.6em;text-align:left;font-size:.84em;align-items:center;max-width:92%} .grid4 b{font-family:var(--disp);font-weight:900;font-size:1.15em;text-transform:uppercase;color:var(--sig);white-space:nowrap}
+.set{display:grid;gap:.6em;justify-items:start}
+.steps{display:grid;gap:.4em;text-align:left;font-size:.92em;counter-reset:s;padding:0;margin:0} .steps li{list-style:none;counter-increment:s;display:flex;gap:.7em;align-items:baseline} .steps li::before{content:counter(s);font-family:var(--disp);font-weight:900;color:var(--sig);font-size:1.3em}
 #report .res{display:flex;align-items:center;gap:.7em;font-family:var(--disp);font-weight:900}
-#report .res .nm{font-size:1.5em;text-transform:uppercase;width:9.5em;line-height:1} #report .res .nm:first-child{text-align:right} #report .res .nm:last-child{text-align:left}
-#report .res .sc{font-size:3.6em;line-height:.95;font-variant-numeric:tabular-nums;background:var(--text);color:#111;padding:0 .3em}
-#report table{border-collapse:collapse;font-size:.84em;font-variant-numeric:tabular-nums}
-#report td{padding:.14em .9em;white-space:nowrap} #report td:nth-child(2){color:var(--mute);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.82em} #report td:first-child,#report td:last-child{font-weight:800;width:5.5em} #report td:first-child{text-align:right} #report td:last-child{text-align:left}
-#report .sco{font-size:.74em;color:var(--mute);max-width:44em;line-height:1.35}
-#report .row,#pause .row{display:flex;gap:.6em;justify-content:center;flex-wrap:wrap}
-#pause{align-items:center;justify-content:center;gap:1em}
-#howto{align-items:center;justify-content:center;text-align:center;gap:.9em}
-#howto .grid{display:grid;grid-template-columns:repeat(4,auto);gap:.5em 1.6em;text-align:left;font-size:.86em;align-items:center}
-#howto .grid b{font-family:var(--disp);font-weight:900;font-size:1.15em;text-transform:uppercase;color:var(--sig)} #howto .grid .h{color:var(--mute);font-weight:800;font-size:.76em;letter-spacing:.1em;text-transform:uppercase}
+#report .res .nm{font-size:1.4em;text-transform:uppercase;width:9.5em;line-height:1} #report .res .nm:first-child{text-align:right} #report .res .nm:last-child{text-align:left}
+#report .res .sc{font-size:3.4em;line-height:.95;font-variant-numeric:tabular-nums;background:var(--text);color:#111;padding:0 .3em}
+#report table{border-collapse:collapse;font-size:.82em;font-variant-numeric:tabular-nums}
+#report td{padding:.1em .9em;white-space:nowrap} #report td:nth-child(2){color:var(--mute);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.82em} #report td:first-child{font-weight:800;text-align:right;width:5.5em} #report td:last-child{font-weight:800;text-align:left;width:5.5em}
+#report .sco{font-size:.72em;color:var(--mute);max-width:44em;line-height:1.35}
 </style>
 </head>
 <body>
@@ -128,12 +157,13 @@ h1,h2,h3,p{margin:0}
 
   <div id="hud">
     <div id="score">
-      <div class="t home"><span class="ab" id="ab0">SCM</span><span class="n" id="sc0">0</span></div>
+      <div class="t home"><span id="cr0"></span><span class="ab" id="ab0">SCM</span><span class="n" id="sc0">0</span></div>
       <div class="mid"><span class="clock" id="clock">00:00</span><span class="hz" id="hz">1. HALBZEIT</span></div>
-      <div class="t away"><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span></div>
+      <div class="t away"><span id="cr1"></span><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span></div>
     </div>
     <div id="passive">ZEITSPIEL DROHT</div>
     <div id="toast"></div>
+    <div id="timing"></div>
     <div id="banner"><span class="tor">TOR</span><span class="who"><span id="bwho"></span><small id="bsc"></small></span></div>
     <button id="pausebtn" aria-label="Pause"><i></i></button>
   </div>
@@ -141,38 +171,45 @@ h1,h2,h3,p{margin:0}
   <div id="pad">
     <div id="stickzone"></div>
     <div id="stickbase"><div id="stickknob"></div></div>
-    <button class="btn" id="btn-c"><span>Sprint</span></button>
-    <button class="btn" id="btn-a"><span id="la">Pass</span></button>
-    <button class="btn" id="btn-b"><span id="lb">Wurf</span></button>
+    <button class="btn" id="btn-c" aria-label="Finte oder Block">
+      <span class="at"><svg viewBox="0 0 24 24"><path d="M4 19 9 9l5 7 6-12"/><path d="M15 4h5v5"/></svg><b>Finte</b></span>
+      <span class="df"><svg viewBox="0 0 24 24"><path d="M7 21V9M17 21V9M7 9V4M17 9V4M4 7l3-3 3 3M14 7l3-3 3 3"/></svg><b>Block</b></span>
+    </button>
+    <button class="btn" id="btn-a" aria-label="Pass oder Wechsel">
+      <span class="at"><svg viewBox="0 0 24 24"><path d="M3 12h15M12 5l7 7-7 7"/></svg><b>Pass</b></span>
+      <span class="df"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><b>Wechsel</b></span>
+    </button>
+    <button class="btn" id="btn-b" aria-label="Wurf oder Zugriff">
+      <svg id="meter" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="rgba(255,255,255,.16)" fill="none"/><circle id="m-zone" cx="50" cy="50" r="46" stroke="#39d98a" fill="none" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="-40" opacity="0"/><circle id="m-fill" cx="50" cy="50" r="46" stroke="#ffd23a" fill="none" pathLength="100" stroke-dasharray="0 100"/></svg>
+      <span class="at"><svg class="ic" viewBox="0 0 24 24"><circle cx="15" cy="9" r="5.5"/><path d="M2 20l6-5M3 14l3-2M8 21l2-3"/></svg><b>Wurf</b></span>
+      <span class="df"><svg class="ic" viewBox="0 0 24 24"><path d="M6 13V6a1.6 1.6 0 0 1 3.2 0v5V4.5a1.6 1.6 0 0 1 3.2 0V11 5.5a1.6 1.6 0 0 1 3.2 0V12l1.4-2.2a1.6 1.6 0 0 1 2.8 1.6l-3 6.2c-1 2-2.6 3.4-5.6 3.4C8 21 6 18.5 6 15z"/></svg><b>Zugriff</b></span>
+    </button>
   </div>
 
-  <section class="screen on" id="menu">
-    <claude-share style="position:absolute;top:1em;right:1.2em;--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share>
-    <div>
-      <h1>Handball<b>Arena</b></h1>
-      <p class="sub">Saison 2026/27 · 8 Vereine · 7 gegen 7 in 3D</p>
+  <section class="screen on" id="hub">
+    <header class="top"><div class="mark">Handball <b>Arena</b></div><span class="k">Saison 2026/27 · 26 Vereine · 7 Länder</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
+    <div class="tiles">
+      <button class="tile main" id="t-play"><span class="k">Schnelles Spiel</span><span class="mu"><span id="hub-c0"></span><i>VS</i><span id="hub-c1"></span></span><strong id="hub-mu"></strong><em>Teams wählen</em></button>
+      <div class="col">
+        <button class="tile" id="t-how"><span class="k">Pass, Wurf, Finte</span><strong>Steuerung</strong></button>
+        <button class="tile" id="t-set"><span class="k">Kamera · Ton · Gegner</span><strong>Einstellungen</strong></button>
+      </div>
+      <div class="col">
+        <div class="tile off"><span class="k">Folgt als Nächstes</span><strong>Online-Duell</strong></div>
+        <button class="tile" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
+      </div>
     </div>
-    <div class="acts">
-      <button class="go" id="m-play">Schnelles Spiel</button>
-      <button class="go ghost" id="m-how">Steuerung</button>
-      <button class="go ghost" id="m-full">Vollbild</button>
-      <span class="go off">Online-Duell · folgt als Nächstes</span>
-    </div>
-    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Keine Logos, keine Fotos.</p>
+    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen.</p>
   </section>
 
-  <section class="screen" id="select">
-    <div class="bar"><h2>Spiel ansetzen</h2><button class="x" id="s-back">Zurück</button></div>
-    <div class="duel">
-      <div class="card" id="c0">
-        <div class="pick"><button data-d="-1" aria-label="Vorheriger Verein">‹</button><div class="nm"><small>Du · Heim</small><b></b></div><button data-d="1" aria-label="Nächster Verein">›</button></div>
-        <div class="str">Stärke <i><b></b></i> <span></span></div><ol></ol>
-      </div>
-      <div class="vs">VS</div>
-      <div class="card" id="c1">
-        <div class="pick"><button data-d="-1" aria-label="Vorheriger Verein">‹</button><div class="nm"><small>Computer · Gast</small><b></b></div><button data-d="1" aria-label="Nächster Verein">›</button></div>
-        <div class="str">Stärke <i><b></b></i> <span></span></div><ol></ol>
-      </div>
+  <section class="screen veil" id="select">
+    <div class="bar"><h2>Teamwahl</h2>
+      <div class="sides"><button class="side on" id="sd0"><span></span><div><span class="k">Du · Heim</span><b></b></div></button><i>VS</i><button class="side" id="sd1"><span></span><div><span class="k">Computer · Gast</span><b></b></div></button></div>
+      <button class="x" id="s-back">Zurück</button></div>
+    <div class="pick3">
+      <nav class="pane" id="lands"></nav>
+      <div class="pane" id="clubs"></div>
+      <aside class="pane" id="sheet"></aside>
     </div>
     <div class="opts">
       <div class="seg">Gegner <div id="o-diff"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
@@ -181,26 +218,43 @@ h1,h2,h3,p{margin:0}
     </div>
   </section>
 
-  <section class="screen" id="howto">
-    <h2 style="font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.9em;text-transform:uppercase">Steuerung</h2>
-    <div class="grid">
-      <span class="h">Taste</span><span class="h">Im Angriff</span><span class="h">In der Abwehr</span><span class="h">Tastatur</span>
-      <b>Stick links</b><span>Laufen, Pass und Wurf zielen</span><span>Laufen</span><span>Pfeile oder WASD</span>
-      <b>Pass</b><span>Pass zum markierten Mitspieler</span><span>Spieler wechseln</span><span>J oder Leertaste</span>
-      <b>Wurf</b><span>Halten lädt die Kraft, Loslassen wirft. Aus dem Lauf wird es ein Sprungwurf.</span><span>Zugriff am Ballführer, beim Wurf ein Block</span><span>K</span>
-      <b>Sprint</b><span>Kurz schneller, kostet Ausdauer</span><span>Kurz schneller</span><span>L oder Umschalt</span>
+  <section class="screen veil center" id="howto">
+    <h2>Steuerung</h2>
+    <div class="grid4">
+      <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
+      <b>Stick</b><span>Laufen und zielen. Ganz durchdrücken sprintet.</span><span>Laufen, ganz durchdrücken sprintet</span>
+      <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler</span><span>Zum Spieler am Ball wechseln</span>
+      <b>Wurf · Zugriff</b><span>Halten: Ausholen und Sprung. Im grünen Bereich loslassen.</span><span>Ball am Gegner erobern</span>
+      <b>Finte · Block</b><span>Schritt zur Seite, lässt Abwehrspieler ins Leere laufen</span><span>Arme hoch gegen den Wurf</span>
     </div>
-    <p class="fine">Beim Wurf den Stick nach oben oder unten drücken, um die Torecke zu wählen. Nach 30 Sekunden ohne Wurf pfeift der Schiedsrichter Zeitspiel.</p>
+    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte.</p>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
-  <section class="screen" id="pause">
-    <h2 style="font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.4em;text-transform:uppercase">Pause</h2>
-    <div class="row"><button class="go" id="p-go">Weiter</button><button class="go ghost" id="p-snd">Ton an</button><button class="go ghost" id="p-how">Steuerung</button><button class="go ghost" id="p-quit">Zum Menü</button></div>
+  <section class="screen veil center" id="settings">
+    <h2>Einstellungen</h2>
+    <div class="set">
+      <div class="seg">Kamera <div id="o-cam"><button data-v="action">Action hinter dem Angriff</button><button data-v="tv">TV von der Seite</button></div></div>
+      <div class="seg">Ton <div id="o-snd"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
+      <div class="seg">Gegner <div id="o-diff2"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
+    </div>
+    <button class="go" id="set-ok">Fertig</button>
   </section>
 
-  <section class="screen" id="report">
-    <p class="kick" id="r-kick">Halbzeit</p>
+  <section class="screen veil center" id="apphint">
+    <h2>Als App starten</h2>
+    <ol class="steps"><li>In Safari unten auf das Teilen-Symbol tippen.</li><li>„Zum Home-Bildschirm“ wählen und bestätigen.</li><li>Das Spiel über das neue Symbol öffnen. Es läuft dann im Vollbild ohne Adressleiste.</li></ol>
+    <p class="fine">Auf Android: im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>
+    <div class="row"><button class="go ghost" id="app-full">Vollbild jetzt versuchen</button><button class="go" id="app-ok">Zurück</button></div>
+  </section>
+
+  <section class="screen veil center" id="pause">
+    <h2>Pause</h2>
+    <div class="row"><button class="go" id="p-go">Weiter</button><button class="go ghost" id="p-cam">Kamera</button><button class="go ghost" id="p-snd">Ton</button><button class="go ghost" id="p-how">Steuerung</button><button class="go ghost" id="p-quit">Zum Menü</button></div>
+  </section>
+
+  <section class="screen veil center" id="report">
+    <p class="k" id="r-kick" style="color:var(--sig)">Halbzeit</p>
     <div class="res"><span class="nm" id="r-n0"></span><span class="sc" id="r-sc">0:0</span><span class="nm" id="r-n1"></span></div>
     <table id="r-tab"></table>
     <p class="sco" id="r-sco"></p>
