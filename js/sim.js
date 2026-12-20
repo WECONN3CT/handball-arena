@@ -53,7 +53,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0
+        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0
       });
     }
   }
@@ -71,7 +71,7 @@ export function kickoff(S, t) {
     if (p.gk) { p.x = ownGX(p.team) + f * 1.2; p.y = GC; }
     else { p.x = 20 - f * (k ? KD : OD)[p.role]; p.y = (k ? KY : OY)[p.role]; }
     p.vx = p.vy = 0; p.face = p.team === 0 ? 0 : Math.PI; p.h = 0; p.jumpT = 0; p.shot = null; p.charge = 0; p.charging = false;
-    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0;
+    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0;
   }
   const b = S.ball; b.state = 'held'; b.holder = t * 7 + 2; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9];
@@ -283,7 +283,7 @@ function tryTackle(S, d, c, run) {
     ev(S, 'steal', { id: d.id, team: d.team, clean: c.open });
   } else {
     // kein Ballgewinn: von vorn wird der Ballführer wenigstens gebremst
-    if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.22; ev(S, 'bump', { id: d.id, team: d.team }); }
+    if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.22; d.push = 0.32; ev(S, 'bump', { id: d.id, team: d.team }); }
     else { d.stun = humanCtrl ? (run ? 0.55 : 0.35) : 0.38; ev(S, 'tackleFail', { id: d.id, team: d.team, early: humanCtrl && !c.open }); }
   }
 }
@@ -543,7 +543,10 @@ function gkThrow(S, g) {
 
 function aiGK(S, g, dt) {
   const t = g.team, gx = ownGX(t), f = fwd(t), tp = S.tp[t], b = S.ball;
-  g.dive = 0;
+  // Parade: Richtung und Höhe werden einmal je Wurf festgelegt und bleiben kurz stehen, damit man sie sieht
+  g.saveT -= dt; g.dive = g.saveT > 0 ? g.saveDir : 0;
+  const hs = b.state === 'held' ? S.players[b.holder] : null;
+  g.ready = !!(hs && hs.team !== t && !hs.gk && (hs.shot || cdist(hs.x, hs.y, gx) < 9.5));
   if (b.state === 'held' && b.holder === g.id) {
     g.vx *= 0.8; g.vy *= 0.8;
     if (S.phase === 'play') { g.hold -= dt; if (g.hold <= 0) gkThrow(S, g); }
@@ -554,7 +557,8 @@ function aiGK(S, g, dt) {
     if (b.t > b.shot.react) {
       const sh = b.shot, k = Math.abs(sh.ux) > 0.001 ? (g.x - sh.sx) / sh.ux : 0;
       ty = clamp(sh.sy + sh.uy * k + sh.perr, GY0 - 0.35, GY1 + 0.35); tx = g.x; spd = tp.gkSpeed; acc = 30;
-      g.dive = ty > g.y + 0.15 ? 1 : ty < g.y - 0.15 ? -1 : 0;
+      if (g.saveShot !== sh) { g.saveShot = sh; g.saveDir = ty > g.y + 0.15 ? 1 : ty < g.y - 0.15 ? -1 : 0; g.saveH = b.hT < 0.65 ? 0 : b.hT < 1.3 ? 1 : 2; g.saveT = 0.8; }
+      g.dive = g.saveDir;
     } else { tx = g.x; ty = g.y; }
   } else if (b.state === 'loose' && cdist(b.x, b.y, gx) < 6.05) { tx = b.x; ty = b.y; spd = 5.6; }
   else {
@@ -570,7 +574,7 @@ function aiGK(S, g, dt) {
 function physics(S, dt) {
   const P = S.players, b = S.ball;
   for (const p of P) {
-    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt; p.prone -= dt; p.swipe -= dt;
+    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt; p.prone -= dt; p.swipe -= dt; p.push -= dt;
     if (p.feint > 0) { p.feint -= dt; p.vx = p.fvx; p.vy = p.fvy; if (p.feint <= 0) { p.vx *= 0.4; p.vy *= 0.4; } }
     if (p.jumpT > 0) {
       p.jumpT -= dt; p.x += p.jvx * dt; p.y += p.jvy * dt; p.vx = p.jvx; p.vy = p.jvy;

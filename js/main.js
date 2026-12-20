@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=4';
-import { Arena } from './render.js?v=4';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=4';
-import { createInput } from './input.js?v=4';
-import { audio } from './audio.js?v=4';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=5';
+import { Arena } from './render.js?v=5';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=5';
+import { createInput } from './input.js?v=5';
+import { audio } from './audio.js?v=5';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
