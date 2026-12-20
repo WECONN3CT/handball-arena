@@ -1,6 +1,6 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=9';
+import { L, W, GY0, GY1, GC } from './sim.js?v=10';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -33,7 +33,7 @@ const BONES = [
 function buildBody(o) {
   const pal = o.pal, pos = [], col = [], si = [], sw = [], idx = [];
   const one = a => [[a, 1]], two = (a, b, t) => [[a, 1 - t], [b, t]];
-  // ring: [y, rx, rz, Gewichte, Farbe, zVersatz]
+  // ring: [y, rx, rz, Gewichte, Farbe (Name oder Funktion aus Winkel und Höhe), zVersatz]
   function loft(rings, seg, cx) {
     const base = pos.length / 3, n = rings.length;
     for (const r of rings) for (let i = 0; i < seg; i++) {
@@ -50,41 +50,54 @@ function buildBody(o) {
       for (let i = 0; i < seg; i++) { const a = rb + i, b = rb + (i + 1) % seg; if (top) idx.push(c0, b, a); else idx.push(c0, a, b); }
     }
   }
-  const side = ca => (Math.abs(ca) > 0.92 ? 'trim' : 'jersey');
+  // Trikot: Seitenstreifen, je nach Verein dazu Brustring oder farbige Schulterpartie, vorn ein V-Ausschnitt
+  const pat = o.pat || 0;
+  const jersey = (ca, sa, y) => (y > 1.56 && sa > 0.55 && Math.abs(ca) < 0.6 ? 'skin' : y > 1.595 ? 'trim' : Math.abs(ca) > 0.93 && y < 1.5 ? 'trim'
+    : pat === 1 && y > 1.27 && y < 1.37 ? 'trim' : pat === 2 && y > 1.49 ? 'trim' : 'jersey');
+  const shorts = ca => (Math.abs(ca) > 0.95 ? 'jersey' : 'shorts');
   loft([
-    [0.86, 0.1, 0.085, one(0), 'shorts'], [0.92, 0.165, 0.112, one(0), 'shorts'], [1.0, 0.172, 0.118, one(0), 'shorts'], [1.07, 0.166, 0.112, two(0, 1, 0.5), 'shorts'],
-    [1.07, 0.17, 0.116, two(0, 1, 0.5), 'jersey'], [1.14, 0.153, 0.103, one(1), side], [1.26, 0.166, 0.108, two(1, 2, 0.5), side], [1.38, 0.19, 0.12, one(2), side, 0.008],
-    [1.48, 0.2, 0.116, one(2), side, 0.004], [1.545, 0.19, 0.1, one(2), 'jersey'], [1.585, 0.105, 0.08, two(2, 3, 0.4), 'jersey'], [1.605, 0.062, 0.062, one(3), 'trim'],
-    [1.605, 0.052, 0.055, one(3), 'skin'], [1.68, 0.05, 0.055, two(3, 4, 0.6), 'skin']
-  ], 14, 0);
+    [0.81, 0.05, 0.07, one(0), 'shorts'], [0.85, 0.115, 0.092, one(0), 'shorts'], [0.9, 0.152, 0.106, one(0), 'shorts'], [0.95, 0.168, 0.116, one(0), shorts], [1.0, 0.173, 0.12, one(0), shorts], [1.04, 0.17, 0.116, two(0, 1, 0.3), shorts], [1.07, 0.166, 0.112, two(0, 1, 0.5), 'shorts'],
+    [1.07, 0.171, 0.117, two(0, 1, 0.5), 'jersey'], [1.11, 0.158, 0.108, two(0, 1, 0.8), jersey], [1.16, 0.151, 0.103, one(1), jersey], [1.22, 0.157, 0.106, two(1, 2, 0.3), jersey], [1.28, 0.169, 0.111, two(1, 2, 0.6), jersey],
+    [1.34, 0.183, 0.119, one(2), jersey, 0.008], [1.4, 0.195, 0.124, one(2), jersey, 0.012], [1.46, 0.203, 0.121, one(2), jersey, 0.008], [1.51, 0.204, 0.112, one(2), jersey, 0.002], [1.545, 0.192, 0.1, one(2), jersey],
+    [1.572, 0.14, 0.086, two(2, 3, 0.3), jersey], [1.592, 0.092, 0.074, two(2, 3, 0.5), jersey], [1.606, 0.063, 0.063, one(3), jersey],
+    [1.606, 0.053, 0.056, one(3), 'skin'], [1.64, 0.05, 0.054, two(3, 4, 0.4), 'skin'], [1.68, 0.05, 0.055, two(3, 4, 0.7), 'skin']
+  ], 20, 0);
   for (const s of [1, -1]) {
-    const A = s > 0 ? 5 : 8, E = A + 1, H = A + 2, fore = s < 0 ? 'foreR' : 'fore';
+    const A = s > 0 ? 5 : 8, E = A + 1, H = A + 2, fore = s < 0 ? 'foreR' : 'fore', X0 = s * 0.225;
     loft([
-      [0.8, 0.012, 0.026, one(H), 'hand'], [0.85, 0.02, 0.042, one(H), 'hand'], [0.93, 0.021, 0.04, one(H), 'hand'], [0.975, 0.026, 0.03, two(E, H, 0.6), 'hand'],
-      [0.99, 0.028, 0.03, two(E, H, 0.4), fore], [1.03, 0.031, 0.033, one(E), fore], [1.12, 0.041, 0.043, one(E), fore], [1.2, 0.044, 0.045, one(E), fore],
-      [1.25, 0.041, 0.042, two(A, E, 0.5), 'arm'], [1.3, 0.046, 0.047, one(A), 'arm'], [1.385, 0.051, 0.052, one(A), 'arm'], [1.385, 0.056, 0.057, one(A), 'jersey'],
-      [1.45, 0.058, 0.06, one(A), 'jersey'], [1.52, 0.064, 0.066, one(A), 'jersey'], [1.565, 0.056, 0.06, two(2, A, 0.6), 'jersey'], [1.595, 0.028, 0.03, two(2, A, 0.4), 'jersey']
-    ], 10, s * 0.225);
+      [0.805, 0.011, 0.024, one(H), 'hand'], [0.84, 0.017, 0.04, one(H), 'hand'], [0.895, 0.02, 0.046, one(H), 'hand'], [0.945, 0.021, 0.042, one(H), 'hand'], [0.978, 0.026, 0.031, two(E, H, 0.6), 'hand'],
+      [0.99, 0.028, 0.03, two(E, H, 0.4), fore], [1.03, 0.032, 0.034, one(E), fore], [1.1, 0.041, 0.043, one(E), fore], [1.17, 0.047, 0.048, one(E), fore], [1.215, 0.044, 0.045, two(A, E, 0.75), fore],
+      [1.25, 0.041, 0.042, two(A, E, 0.5), 'arm'], [1.285, 0.045, 0.046, two(A, E, 0.25), 'arm'], [1.34, 0.053, 0.054, one(A), 'arm'], [1.385, 0.052, 0.053, one(A), 'arm'],
+      [1.385, 0.058, 0.059, one(A), 'trim'], [1.4, 0.058, 0.06, one(A), 'trim'], [1.4, 0.058, 0.06, one(A), 'jersey'], [1.45, 0.061, 0.063, one(A), 'jersey'], [1.505, 0.068, 0.07, one(A), 'jersey'],
+      [1.55, 0.063, 0.066, two(2, A, 0.7), 'jersey'], [1.582, 0.046, 0.05, two(2, A, 0.5), 'jersey'], [1.6, 0.024, 0.027, two(2, A, 0.4), 'jersey']
+    ], 14, X0);
+    // Daumen
+    loft([[0.87, 0.007, 0.008, one(H), 'hand', 0.052], [0.9, 0.011, 0.012, one(H), 'hand', 0.05], [0.935, 0.012, 0.014, one(H), 'hand', 0.042], [0.955, 0.012, 0.014, one(H), 'hand', 0.03]], 6, X0);
     const Lg = s > 0 ? 11 : 14, K = Lg + 1, F = Lg + 2;
+    const shoe = (ca, sa) => (Math.abs(ca) > 0.8 && sa > -0.3 && sa < 0.55 ? 'white' : 'shoe');
     loft([
-      [0.0, 0.046, 0.12, one(F), 'white', 0.055], [0.022, 0.048, 0.125, one(F), 'white', 0.055], [0.022, 0.048, 0.125, one(F), 'shoe', 0.055], [0.06, 0.046, 0.105, one(F), 'shoe', 0.04],
-      [0.095, 0.04, 0.055, two(K, F, 0.6), 'shoe', 0.008], [0.11, 0.036, 0.04, two(K, F, 0.3), 'sock'], [0.2, 0.04, 0.044, one(K), 'sock'], [0.27, 0.046, 0.05, one(K), 'sock', -0.004],
-      [0.27, 0.046, 0.05, one(K), 'leg', -0.004], [0.38, 0.054, 0.06, one(K), 'leg', -0.01], [0.46, 0.049, 0.052, one(K), 'leg'], [0.5, 0.053, 0.056, two(Lg, K, 0.5), 'knee'],
-      [0.55, 0.057, 0.06, one(Lg), 'leg'], [0.66, 0.068, 0.072, one(Lg), 'leg'], [0.75, 0.078, 0.082, one(Lg), 'leg'], [0.75, 0.086, 0.09, one(Lg), 'shorts'],
-      [0.86, 0.09, 0.097, one(Lg), 'shorts'], [0.93, 0.085, 0.098, two(0, Lg, 0.5), 'shorts']
-    ], 10, s * 0.095);
+      [0.0, 0.047, 0.128, one(F), 'white', 0.052], [0.02, 0.049, 0.132, one(F), 'white', 0.052], [0.02, 0.049, 0.132, one(F), 'shoe', 0.052], [0.045, 0.049, 0.126, one(F), shoe, 0.05], [0.075, 0.045, 0.098, one(F), shoe, 0.034],
+      [0.1, 0.04, 0.058, two(K, F, 0.6), 'shoe', 0.012], [0.115, 0.036, 0.04, two(K, F, 0.3), 'sock'], [0.19, 0.039, 0.043, one(K), 'sock'], [0.245, 0.044, 0.049, one(K), 'sock', -0.003], [0.245, 0.045, 0.05, one(K), 'white', -0.003],
+      [0.265, 0.046, 0.052, one(K), 'white', -0.004], [0.265, 0.046, 0.052, one(K), 'leg', -0.004], [0.33, 0.053, 0.06, one(K), 'leg', -0.01], [0.39, 0.055, 0.062, one(K), 'leg', -0.011], [0.45, 0.049, 0.053, one(K), 'leg', -0.004],
+      [0.48, 0.05, 0.054, two(Lg, K, 0.7), 'knee'], [0.51, 0.054, 0.057, two(Lg, K, 0.4), 'knee'], [0.545, 0.057, 0.06, one(Lg), 'leg'], [0.61, 0.066, 0.07, one(Lg), 'leg', 0.004], [0.68, 0.075, 0.079, one(Lg), 'leg', 0.006], [0.745, 0.08, 0.084, one(Lg), 'leg', 0.004],
+      [0.745, 0.089, 0.094, one(Lg), 'jersey'], [0.762, 0.09, 0.095, one(Lg), 'jersey'], [0.762, 0.09, 0.095, one(Lg), 'shorts'], [0.86, 0.099, 0.1, one(Lg), 'shorts'], [0.93, 0.094, 0.099, two(0, Lg, 0.5), 'shorts']
+    ], 14, s * 0.095);
   }
-  // Kopf mit Haaransatz. Frisur: 0 kurz, 1 sehr kurz, 2 länger oben, 3 Dutt, 4 Stirnband
-  const st = o.style, big = st === 2 ? 1.08 : 1;
-  const hair = (ca, sa, y) => (st === 4 && y > 1.82 && y < 1.85 ? 'trim' : y > 1.86 || (sa < -0.2 && y > 1.73) || (sa < 0.45 && y > 1.82) ? 'hair' : 'skin');
-  const hd = [[1.665, 0.04, 0.045, one(4), 'skin', 0.02], [1.695, 0.07, 0.08, one(4), hair, 0.016], [1.735, 0.09, 0.1, one(4), hair, 0.012], [1.785, 0.097, 0.11, one(4), hair, 0.012],
-    [1.835, 0.094 * big, 0.107 * big, one(4), hair, 0.012], [1.875, 0.076 * big, 0.088 * big, one(4), hair, 0.012], [1.905, 0.04 * big, 0.046 * big, one(4), hair, 0.012]];
-  if (st === 2) hd.push([1.928, 0.022, 0.03, one(4), 'hair', 0.02]);
-  loft(hd, 12, 0);
-  // Gesicht nur angedeutet: Augen, Nase, Ohren
-  const dot = (x, y, z, r, c, sy) => loft([[y - r * (sy || 1), r * 0.35, r * 0.35, one(4), c, z], [y, r, r, one(4), c, z], [y + r * (sy || 1), r * 0.35, r * 0.35, one(4), c, z]], 6, x);
-  for (const sg of [1, -1]) { dot(sg * 0.037, 1.797, 0.113, 0.0105, 'dark'); dot(sg * 0.099, 1.785, 0.012, 0.02, 'skin', 1.25); }
-  dot(0, 1.768, 0.124, 0.014, 'skin', 1.35);
+  // Kopf: Kinn, Kiefer, Schädel. Frisur: 0 kurz, 1 sehr kurz, 2 länger oben, 3 Dutt, 4 Stirnband. Dazu bei manchen ein Bart.
+  const st = o.style, big = st === 2 ? 1.09 : 1;
+  const hair = (ca, sa, y) => (st === 4 && y > 1.815 && y < 1.85 ? 'trim' : y > 1.86 || (sa < -0.15 && y > 1.715) || (sa < 0.5 && y > 1.83) || (Math.abs(ca) > 0.9 && y > 1.77) ? 'hair'
+    : o.beard && y < 1.725 && sa > -0.25 ? 'beard' : 'skin');
+  const hd = [[1.655, 0.03, 0.036, one(4), hair, 0.03], [1.675, 0.056, 0.066, one(4), hair, 0.024], [1.7, 0.075, 0.086, one(4), hair, 0.018], [1.73, 0.087, 0.098, one(4), hair, 0.013], [1.765, 0.094, 0.106, one(4), hair, 0.012],
+    [1.8, 0.098, 0.11, one(4), hair, 0.012], [1.835, 0.096 * big, 0.108 * big, one(4), hair, 0.012], [1.865, 0.087 * big, 0.098 * big, one(4), hair, 0.012], [1.89, 0.067 * big, 0.076 * big, one(4), hair, 0.012], [1.908, 0.036 * big, 0.042 * big, one(4), hair, 0.012]];
+  if (st === 2) hd.push([1.932, 0.022, 0.03, one(4), 'hair', 0.022]);
+  loft(hd, 18, 0);
+  // Gesicht nur angedeutet: Augen, Brauen, Nase, Mund, Ohren
+  const dot = (x, y, z, rx, rz, c, sy) => loft([[y - sy, rx * 0.35, rz * 0.35, one(4), c, z], [y, rx, rz, one(4), c, z], [y + sy, rx * 0.35, rz * 0.35, one(4), c, z]], 6, x);
+  for (const sg of [1, -1]) {
+    dot(sg * 0.037, 1.797, 0.113, 0.0105, 0.0105, 'white', 0.008); dot(sg * 0.037, 1.797, 0.119, 0.0062, 0.0062, 'dark', 0.006);
+    dot(sg * 0.038, 1.815, 0.114, 0.017, 0.008, 'hair', 0.0035); dot(sg * 0.1, 1.785, 0.012, 0.012, 0.02, 'skin', 0.026);
+  }
+  dot(0, 1.768, 0.124, 0.013, 0.014, 'skin', 0.02); dot(0, 1.727, 0.113, 0.022, 0.008, 'lip', 0.004);
   if (st === 3) loft([[1.83, 0.018, 0.018, one(4), 'hair', -0.112], [1.865, 0.04, 0.04, one(4), 'hair', -0.112], [1.9, 0.018, 0.018, one(4), 'hair', -0.112]], 8, 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -103,7 +116,7 @@ const SHOES = [0x15171c, 0xf2f2f2, 0xd8ff2a, 0xff5a2a, 0x2a7bff, 0xf2f2f2, 0x151
 function looks(p) {
   let h = ((p.num | 0) * 131 + 7) >>> 0; const s = p.full || p.name || '';
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return { hair: HAIRS[h % 6], style: (h >>> 3) % 5, shoe: SHOES[(h >>> 6) % 7], sleeve: (h >>> 9) % 5 === 0, pad: (h >>> 14) % 4 === 0, tall: 0.975 + ((h >>> 17) % 7) / 100, wide: 0.97 + ((h >>> 20) % 7) / 100 };
+  return { hair: HAIRS[h % 6], style: (h >>> 3) % 5, shoe: SHOES[(h >>> 6) % 7], sleeve: (h >>> 9) % 5 === 0, pad: (h >>> 14) % 4 === 0, beard: (h >>> 23) % 4 === 0, tall: 0.975 + ((h >>> 17) % 7) / 100, wide: 0.97 + ((h >>> 20) % 7) / 100 };
 }
 
 // Posen. Kanäle: Schulter (sx Pendeln vor/zurück, sz Abspreizen, sp den abgespreizten Arm nach vorn führen, sy Drehung um die Armachse), Ellbogen (el), Hüfte (hx, hz), Knie (kn),
@@ -163,7 +176,9 @@ class Figure {
     if (lk.style === 1) pal.hair = pal.skin.clone().lerp(pal.hair, 0.6);
     pal.leg = kit.pants ? C(kit.pants) : pal.skin; pal.knee = lk.pad || p.gk ? pal.dark : pal.leg; pal.arm = p.gk ? pal.jersey : pal.skin;
     pal.fore = p.gk ? pal.jersey : pal.skin; pal.foreR = p.gk ? pal.jersey : lk.sleeve ? pal.dark : pal.skin; pal.hand = p.gk ? pal.dark : pal.skin;
-    this.geo = buildBody({ pal, style: lk.style });
+    pal.lip = pal.skin.clone().multiplyScalar(0.72); pal.beard = pal.skin.clone().lerp(C(lk.hair), 0.55);
+    let kh = 0; for (const ch of String(kit.main)) kh = (kh * 31 + ch.charCodeAt(0)) >>> 0;
+    this.geo = buildBody({ pal, style: lk.style, beard: lk.beard, pat: p.gk ? 0 : kh % 3 });
     this.bones = BONES.map(b => { const o = new THREE.Bone(); o.name = b[0]; o.position.set(b[2], b[3], b[4]); return o; });
     BONES.forEach((b, i) => { if (b[1] >= 0) this.bones[b[1]].add(this.bones[i]); });
     const mesh = this.mesh = new THREE.SkinnedMesh(this.geo, bodyM);
@@ -182,8 +197,8 @@ class Figure {
       c.font = '800 78px "Arial Narrow", Arial, sans-serif'; c.fillText(String(p.num), 64, 100);
     });
     const pm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    const back = new THREE.Mesh(G.plate, pm); back.position.set(0, 0.11, -0.124); back.rotation.y = Math.PI; this.bones[2].add(back);
-    const front = new THREE.Mesh(G.plate, pm); front.position.set(0, 0.14, 0.132); front.scale.setScalar(0.5); this.bones[2].add(front);
+    const back = new THREE.Mesh(G.plate, pm); back.position.set(0, 0.11, -0.129); back.rotation.y = Math.PI; this.bones[2].add(back);
+    const front = new THREE.Mesh(G.plate, pm); front.position.set(0, 0.14, 0.145); front.scale.setScalar(0.5); this.bones[2].add(front);
     this.plateTex = tex; this.plateMat = pm;
     this.blob = new THREE.Mesh(G.blob, blobM); this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.012;
     this.phase = Math.random() * 6; this.px = null; this.pz = null; this.pf = p.face; this.ps = 0; this.turn = 0; this.accel = 0; this.land = 0; this.air = false;
@@ -322,6 +337,8 @@ export class Arena {
     { const c = d1.shadow.camera; c.left = -24; c.right = 24; c.top = 14; c.bottom = -14; c.near = 5; c.far = 60; c.updateProjectionMatrix(); }
     this.sun = d1;
     const d2 = new THREE.DirectionalLight(0xbcd0ff, 1.1); d2.position.set(-14, 22, -16); sc.add(d2);
+    // Kantenlicht von beiden Stirnseiten: hebt die Umrisse der Spieler vom dunklen Boden ab
+    for (const sx of [1, -1]) { const rim = new THREE.DirectionalLight(0xd8e6ff, 0.5); rim.position.set(sx * 26, 17, 0); sc.add(rim); }
     this.buildCourt(); this.buildGoals(); this.buildBoards(); this.buildStands(); this.buildRig(); this.buildBall(); this.buildMarkers();
     this.players = new THREE.Group(); sc.add(this.players);
   }
