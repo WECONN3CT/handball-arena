@@ -1,11 +1,11 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=24';
-import { Arena, athleteReady } from './render.js?v=24';
-import { emblem } from './logo.js?v=24';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=24';
-import { createInput } from './input.js?v=24';
-import { audio } from './audio.js?v=24';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=24';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=25';
+import { Arena, athleteReady } from './render.js?v=25';
+import { emblem } from './logo.js?v=25';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=25';
+import { createInput } from './input.js?v=25';
+import { audio } from './audio.js?v=25';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=25';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -230,7 +230,9 @@ const TESTME = validCode(cleanCode(QS.get('me'))) ? cleanCode(QS.get('me')) : ''
 if (TESTME) { profile.code = TESTME; profile.name = 'Test ' + TESTME; profile.friends = []; }
 const saveProfile = () => { if (TESTME) return; try { localStorage.setItem('harz-profile', JSON.stringify(profile)); } catch (e) {} };
 const myName = () => (profile.name || '').trim() || 'Spieler ' + profile.code.slice(0, 3);
-const joinUrl = () => location.origin + location.pathname + '?join=' + profile.code;
+// Einladungen zeigen immer auf die Spielseite: in der Vorschau bei Claude wäre der Link für andere nicht erreichbar
+const SITE = 'https://weconn3ct.github.io/handball-arena/';
+const joinUrl = () => (/github\.io$|^localhost$|^127\./.test(location.hostname) ? location.origin + location.pathname : SITE) + '?join=' + profile.code;
 const WHY = { taken: 'Dein Raum ist schon offen, vielleicht in einem anderen Tab.', none: 'Kein offenes Spiel unter diesem Code. Dein Gegner muss zuerst „Spiel erstellen“ antippen.', net: 'Keine Verbindung zum Vermittlungsdienst. Online-Duelle laufen über die Spielseite im Browser (GitHub), nicht in dieser Vorschau, und brauchen Internet.', lost: 'Verbindung abgerissen.', bye: 'Dein Gegner hat das Spiel verlassen.' };
 function netStat(t, bad) { const e = $('#n-stat'); e.textContent = t || ''; e.classList.toggle('bad', !!bad); }
 function netWait(t) { const e = $('#netwait'); e.textContent = t || ''; e.classList.toggle('on', !!t); }

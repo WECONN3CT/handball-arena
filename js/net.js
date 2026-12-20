@@ -37,7 +37,7 @@ export function openLink(role, code, h, o = {}) {
   }
   loadPeer(o.base || './').then(Peer => {
     if (dead) return;
-    const peer = role === 'host' ? new Peer('harzhb-' + code) : new Peer(); let conn = null, timer = null;
+    const peer = role === 'host' ? new Peer('harzhb-' + code) : new Peer(); let conn = null, timer = null, brokerT = null;
     const hook = c => {
       conn = c;
       c.on('open', () => { clearTimeout(timer); opened(); });
@@ -45,9 +45,12 @@ export function openLink(role, code, h, o = {}) {
       c.on('close', () => fail('lost')); c.on('error', () => fail('lost'));
     };
     L.send = m => { if (!dead && conn && conn.open) try { conn.send(m); } catch (e) {} };
-    L._end = () => { clearTimeout(timer); try { peer.destroy(); } catch (e) {} };
+    L._end = () => { clearTimeout(timer); clearTimeout(brokerT); try { peer.destroy(); } catch (e) {} };
     L.close = () => { if (dead) return; try { conn && conn.open && conn.send({ bye: 1 }); } catch (e) {} dead = true; L.up = false; setTimeout(L._end, 150); };
+    // meldet sich der Vermittlungsdienst nicht (gesperrt oder kein Netz), nicht ewig warten
+    brokerT = setTimeout(() => fail('net'), 12000);
     peer.on('open', () => {
+      clearTimeout(brokerT);
       if (dead) return;
       if (role === 'host') h.wait && h.wait();
       else { hook(peer.connect('harzhb-' + code, { reliable: true, serialization: 'json' })); timer = setTimeout(() => fail('none'), 12000); }
