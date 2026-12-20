@@ -153,11 +153,88 @@ for h in ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Beard']:
     img = [im.get('uri') for im in hg.get('images', [])]
     print(h, 'Eckpunkte', len(hp), 'Dreiecke', len(hi) // 3, 'x', hp[:, 0].min().round(3), hp[:, 0].max().round(3), 'y', hp[:, 1].min().round(3), hp[:, 1].max().round(3), 'z', hp[:, 2].min().round(3), hp[:, 2].max().round(3), img, 'uv', hu.min(0).round(2), hu.max(0).round(2))
     key = h.split('_')[1].lower(); qpos(key + '_pos', hp); put(key + '_nor', np.round(hn * 127).astype('i1')); quv(key + '_uv', hu); put(key + '_idx', hi.astype('<u2')); hairs[key] = 2 if any('Hair_2' in (u or '') for u in img) else 1
+
+# ---------------------------------------------------------------- Laufbewegungen aus der Animationsbibliothek (Quaternius, Universal Animation Library, CC0)
+# Die Bibliothek hat dasselbe Skelett mit etwas anderen Massen. Uebertragen wird deshalb die Drehung jedes Knochens im Raum relativ zur Grundhaltung;
+# das Becken wird so nachgefuehrt, dass der Standfuss so hoch steht wie im Original (die Figur hat laengere Beine).
+import struct
+def glb(path):
+    dd = open(path, 'rb').read(); n = struct.unpack('<I', dd[12:16])[0]; gg = json.loads(dd[20:20 + n]); off = 20 + n; bl = struct.unpack('<I', dd[off:off + 4])[0]; return gg, [dd[off + 8:off + 8 + bl]]
+def qmul(a, b):
+    ax, ay, az, aw = a; bx, by, bz, bw = b
+    return np.array([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz])
+def qinv(a): return np.array([-a[0], -a[1], -a[2], a[3]])
+def qrot(q, v): return quat_to_mat(q) @ np.asarray(v, dtype=float)
+def clips_from(path, wanted):
+    ug, ub = glb(path); UW, upar = worlds(ug); uj = ug['skins'][0]['joints']; un = [ug['nodes'][j]['name'] for j in uj]; assert un == names, 'Skelett weicht ab'
+    uidx = {j: k for k, j in enumerate(uj)}; upk = [uidx.get(upar.get(j), -1) for j in uj]
+    # Grundhaltung beider Skelette als Drehung im Raum (Wurzel inklusive aller Elternknoten)
+    def restq(W, joints): return [np.array(mat_to_quat(W[j][:3, :3] / np.linalg.norm(W[j][:3, :3], axis=0))) for j in joints]
+    RA = restq(UW, uj); RC = restq(W, J)
+    ulq = [np.array(ug['nodes'][j].get('rotation', [0, 0, 0, 1]), dtype=float) for j in uj]; ult = [np.array(ug['nodes'][j].get('translation', [0, 0, 0]), dtype=float) for j in uj]
+    clt = [np.array(b['t']) for b in bones]; cpk = [b['p'] for b in bones]
+    rootA = qmul(RA[0], qinv(ulq[0])); rootC = qmul(RC[0], qinv(np.array(bones[0]['q'])))   # Drehung oberhalb der Wurzel
+    use = [names.index(n) for n in ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head'] + [n + s for s in ('_l', '_r') for n in ('clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball')]]
+    ip = names.index('pelvis'); feet = [names.index(n) for n in ('foot_l', 'ball_l', 'foot_r', 'ball_r')]
+    def fk(lq, lt, pk, root, pel=None):
+        Wq = [None] * len(lq); Wp = [None] * len(lq)
+        for i in range(len(lq)):
+            t = pel if (pel is not None and i == ip) else lt[i]
+            if pk[i] < 0: Wq[i] = qmul(root, lq[i]); Wp[i] = qrot(root, t)
+            else: Wq[i] = qmul(Wq[pk[i]], lq[i]); Wp[i] = Wp[pk[i]] + qrot(Wq[pk[i]], t)
+        return Wq, Wp
+    _, PA0 = fk(ulq, ult, upk, rootA); _, PC0 = fk([np.array(b['q']) for b in bones], clt, cpk, rootC)
+    out = {}
+    for an in ug['animations']:
+        if an['name'] not in wanted: continue
+        rot = {}; tr = None; nk = None
+        for c in an['channels']:
+            sm_ = an['samplers'][c['sampler']]; k = uidx.get(c['target']['node'])
+            if k is None: continue
+            assert sm_.get('interpolation', 'LINEAR') == 'LINEAR', sm_.get('interpolation')
+            v = acc(ug, ub, sm_['output']); nk = len(v) if nk is None else nk; assert len(v) == nk
+            if c['target']['path'] == 'rotation': rot[k] = v
+            elif c['target']['path'] == 'translation' and k == ip: tr = v
+        Q = np.zeros((nk, len(use), 4)); T = np.zeros((nk, 3)); lz = np.zeros(nk); FP = []
+        for f in range(nk):
+            lq = [rot[k][f] / np.linalg.norm(rot[k][f]) if k in rot else ulq[k] for k in range(len(uj))]
+            pelA = tr[f] if tr is not None else ult[ip]
+            WA, PA = fk(lq, ult, upk, rootA, pelA)
+            # Zieldrehungen der Figur
+            WC = [qmul(qmul(WA[k], qinv(RA[k])), RC[k]) for k in range(len(uj))]
+            lc = [qmul(qinv(WC[cpk[k]]) if cpk[k] >= 0 else qinv(rootC), WC[k]) for k in range(len(uj))]
+            offW = qrot(qmul(rootA, ulq[0]), pelA - ult[ip]) if False else qrot(WA[0], pelA - ult[ip])
+            pelC = clt[ip] + qrot(qinv(WC[0]), offW)
+            _, PC = fk(lc, clt, cpk, rootC, pelC)
+            supA = min(PA[i][1] - PA0[i][1] for i in feet); supC = min(PC[i][1] - PC0[i][1] for i in feet)
+            pelC = pelC + qrot(qinv(WC[0]), np.array([0, supA - supC, 0]))
+            _, PC = fk(lc, clt, cpk, rootC, pelC)
+            T[f] = pelC - clt[ip]; lz[f] = PC[feet[0]][2] - PC[ip][2]
+            FP.append([[PC[i][1], PC[i][2] - PC[ip][2]] for i in (feet[1], feet[3])])
+            for m, k in enumerate(use):
+                q = lc[k]; Q[f, m] = q if (f == 0 or np.dot(q, Q[f - 1, m]) >= 0) else -q
+        loop = an['name'].endswith('_Loop'); n = nk - 1 if loop else nk
+        # Schrittlaenge schaetzen: der Fuss am Boden wandert relativ zum Becken nach hinten, so schnell wie die Figur vorwaerts kommt
+        FPa = np.array(FP); vs = []
+        for f in range(n):
+            for k in (0, 1):
+                if FPa[f, k, 0] < FPa[:, k, 0].min() + 0.025 and FPa[(f + 1) % nk, k, 0] < FPa[:, k, 0].min() + 0.025 and f + 1 < nk: vs.append((FPa[f, k, 1] - FPa[f + 1, k, 1]) * 30)
+        est = float(np.mean(vs)) * n / 30 if vs else 0; print('  geschaetzte Schrittlaenge je Zyklus', round(est, 2), 'm aus', len(vs), 'Bodenbildern')
+        out[an['name']] = {'Q': Q[:n], 'T': T[:n], 'n': n, 'off': float(np.argmax(lz[:n])) / n, 'bob': float(T[:n, :].max(0)[2] - T[:n, :].min(0)[2])}
+        print('Clip', an['name'], 'Bilder', n, 'linker Fuss vorn bei', round(out[an['name']]['off'], 2), 'Becken-Versatz min/max', T[:n].min(0).round(3), T[:n].max(0).round(3))
+    return out, use
+CL, CUSE = clips_from(SRC + 'UAL1_Standard.glb', ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'])
+STRIDE = {'Idle_Loop': 0, 'Walk_Loop': 1.3, 'Jog_Fwd_Loop': 5.7, 'Sprint_Loop': 6.2}   # an der Figur gemessen (siehe Schaetzung oben)
+clipmeta = {}
+for nm, c in CL.items():
+    key = nm.split('_')[0].lower(); put('clip_' + key + '_q', np.round(c['Q'] * 32767).astype('<i2')); put('clip_' + key + '_t', c['T'].astype('<f4'))
+    clipmeta[key] = {'n': c['n'], 'off': round(c['off'], 4), 'stride': STRIDE[nm], 'fps': 30}
+
 def jpg(name, size, q, mode='RGB'):
     im = Image.open(SRC + name).convert(mode).resize((size, size), Image.LANCZOS); b = io.BytesIO(); im.save(b, 'JPEG', quality=q); print(name, size, len(b.getvalue()), 'Bytes'); return 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
 tex = {'skin': jpg('T_Superhero_Male_Dark.png', 1024, 80), 'eye': jpg('T_Eye_Brown.png', 128, 85), 'hair1': jpg('T_Hair_1_BaseColor.png', 512, 72, 'L')}
 joints = {k: [round(float(x), 4) for x in v] for k, v in jp.items() if not k.endswith('leaf_l') and not k.endswith('leaf_r')}
-meta = {'bones': bones, 'K': K, 'joints': joints, 'table': table, 'hairs': hairs, 'source': 'Quaternius: Universal Base Characters (Standard), CC0 1.0'}
+meta = {'bones': bones, 'K': K, 'joints': joints, 'table': table, 'hairs': hairs, 'clips': clipmeta, 'clipBones': CUSE, 'source': 'Quaternius: Universal Base Characters und Universal Animation Library (Standard), CC0 1.0'}
 js = '// Spielerfigur: Koerper, Frisuren und Hauttextur aus "Universal Base Characters" von Quaternius (quaternius.com), Lizenz CC0 1.0.\n// Mit tools/convert.py fuers Spiel verkleinert. Nicht von Hand aendern.\nexport default ' + json.dumps({'meta': meta, 'bin': base64.b64encode(bytes(out)).decode(), 'tex': tex}, separators=(',', ':')) + ';\n'
 open(OUT + 'athlete.js', 'w').write(js)
 print('athlete.js', len(js), 'Zeichen, Binaerteil', len(out))

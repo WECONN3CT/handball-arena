@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=17';
-import { Arena, athleteReady } from './render.js?v=17';
-import { emblem } from './logo.js?v=17';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=17';
-import { createInput } from './input.js?v=17';
-import { audio } from './audio.js?v=17';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=18';
+import { Arena, athleteReady } from './render.js?v=18';
+import { emblem } from './logo.js?v=18';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=18';
+import { createInput } from './input.js?v=18';
+import { audio } from './audio.js?v=18';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

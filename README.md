@@ -13,5 +13,5 @@ Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen.
 
 ## Fremdes Material
 
-Spielerfigur (Körper, Frisuren, Hauttextur): "Universal Base Characters" von Quaternius (quaternius.com), Lizenz CC0 1.0. Für das Spiel verkleinert mit `tools/convert.py`. Lizenztext: `models/LIZENZ-Quaternius.txt`.
+Spielerfigur (Körper, Frisuren, Hauttextur): "Universal Base Characters" und Laufbewegungen aus der "Universal Animation Library" von Quaternius (quaternius.com), Lizenz CC0 1.0. Für das Spiel verkleinert mit `tools/convert.py`. Lizenztext: `models/LIZENZ-Quaternius.txt`.
 Trikots, Schuhe, Ball, Halle und alle Bewegungen sind selbst gebaut.

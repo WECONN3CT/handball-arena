@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=17';
-import { SIL, SIL_W } from './logo.js?v=17';
+import { L, W, GY0, GY1, GC } from './sim.js?v=18';
+import { SIL, SIL_W } from './logo.js?v=18';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -347,6 +347,7 @@ class Figure {
     this.root.position.set(wx, p.h * (1 - Math.min(1, C.pitch) * 0.35), wz);
     this.root.rotation.y = Math.PI / 2 - p.face;
     this.tilt.rotation.set(C.pitch, 0, C.roll); this.tilt.position.y = -Math.abs(C.roll) * 0.3;
+    this.mv = { speed, fw: p.vx * cf + p.vy * sf, moved, defending, k, goal: S.phase === 'goal', catching: b.state === 'pass' && b.target === p.id };
     this.apply(C, p, held, dt);
     this.blob.position.set(wx, 0.012, wz); this.blob.scale.setScalar(1 - p.h * 0.5);
   }
@@ -359,7 +360,7 @@ let ATH = null;
 const TONES = [[1.16, 1.12, 1.1], [1.08, 1.05, 1.03], [1, 0.99, 0.98], [0.93, 0.9, 0.88]];
 function prepareAthlete(d) {
   const M = d.meta, T = M.table, bs = atob(d.bin), u8 = new Uint8Array(bs.length); for (let i = 0; i < bs.length; i++) u8[i] = bs.charCodeAt(i);
-  const arr = name => { const [ty, off, n] = T[name], C = { uint16: Uint16Array, int8: Int8Array, uint8: Uint8Array }[ty]; return new C(u8.buffer, off, n); };
+  const arr = name => { const [ty, off, n] = T[name], C = { uint16: Uint16Array, int8: Int8Array, uint8: Uint8Array, int16: Int16Array, float32: Float32Array }[ty]; return new C(u8.buffer, off, n); };
   const deq = (name, dim) => { const q = arr(name), e = T[name][3], o = new Float32Array(q.length); for (let i = 0; i < q.length; i++) { const k = i % dim; o[i] = e.lo[k] + (e.hi[k] - e.lo[k]) * q[i] / 65535; } return o; };
   const scl = (name, f) => { const q = arr(name), o = new Float32Array(q.length); for (let i = 0; i < q.length; i++) o[i] = q[i] / f; return o; };
   const mk = pre => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(deq(pre + 'pos', 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(scl(pre + 'nor', 127), 3)); g.setAttribute('uv', new THREE.BufferAttribute(deq(pre + 'uv', 2), 2)); g.setIndex(new THREE.BufferAttribute(arr(pre + 'idx').slice(), 1)); return g; };
@@ -381,10 +382,15 @@ function prepareAthlete(d) {
   const palm = s => { const h = tb[I[s < 0 ? 'hand_r' : 'hand_l']], v = new THREE.Vector3().setFromMatrixPosition(h.matrixWorld); v.x += s * 0.1; v.y -= 0.072; v.z += 0.025; return h.worldToLocal(v); };
   const upL = new THREE.Vector3(0, 1, 0).applyQuaternion(restW[0].clone().invert()).divideScalar(M.bones[0].s[1] || 1);
   const hair = {}; for (const k in M.hairs) hair[k] = { geo: mk(k + '_'), tex: M.hairs[k] };
-  ATH = { meta: M, geo, hair, skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
+  // Laufbewegungen aus der Animationsbibliothek: je Bild die Drehungen von 22 Knochen und der Versatz des Beckens
+  const clips = {}; const CB = M.clipBones || [];
+  for (const k in (M.clips || {})) clips[k] = Object.assign({ q: arr('clip_' + k + '_q'), t: arr('clip_' + k + '_t') }, M.clips[k]);
+  // Gewichtung je Knochen: Beine und Becken (1), Kopf und Hals (0, die schauen weiter zum Ball), Rest Oberkörper (2)
+  const part = CB.map(i => { const nm = M.bones[i].n; return /^(pelvis|thigh|calf|foot|ball)/.test(nm) ? 1 : /^(neck|Head)/.test(nm) ? 0 : 2; });
+  ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=17')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=18')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -444,6 +450,16 @@ function athleteMaterial(kit, p, lk, pat, numTex) {
 }
 
 const _e = new THREE.Euler(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qh = new THREE.Quaternion(), _qn = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _qu = new THREE.Quaternion(), _arm = { quaternion: new THREE.Quaternion() }, _v3 = new THREE.Vector3();
+// Pose aus einer Laufbewegung holen: zwischen zwei Bildern mischen, die Schleife läuft rund
+const _pa = [], _pb = [], _ta = new THREE.Vector3(), _tb = new THREE.Vector3();
+function clipPose(c, ph, out, tout) {
+  const nb = ATH.CB.length, x = (((ph % 1) + 1) % 1) * c.n, i0 = Math.floor(x) % c.n, i1 = (i0 + 1) % c.n, f = x - Math.floor(x), q = c.q, t = c.t;
+  for (let b = 0; b < nb; b++) {
+    const a = (i0 * nb + b) * 4, d = (i1 * nb + b) * 4, sg = q[a] * q[d] + q[a + 1] * q[d + 1] + q[a + 2] * q[d + 2] + q[a + 3] * q[d + 3] < 0 ? -f : f, g = 1 - f;
+    (out[b] || (out[b] = new THREE.Quaternion())).set(q[a] * g + q[d] * sg, q[a + 1] * g + q[d + 1] * sg, q[a + 2] * g + q[d + 2] * sg, q[a + 3] * g + q[d + 3] * sg).normalize();
+  }
+  tout.set(t[i0 * 3] + (t[i1 * 3] - t[i0 * 3]) * f, t[i0 * 3 + 1] + (t[i1 * 3 + 1] - t[i0 * 3 + 1]) * f, t[i0 * 3 + 2] + (t[i1 * 3 + 2] - t[i0 * 3 + 2]) * f);
+}
 const HAIRSTYLE = ['simpleparted', 'buzzed', 'simpleparted', 'buzzed', 'simpleparted'];
 class Athlete extends Figure {
   build(kit, p, lk, pal, pat) {
@@ -461,7 +477,7 @@ class Athlete extends Figure {
     };
     if (!lk.bald) add(HAIRSTYLE[lk.style], lk.hair);
     if (lk.beard) add('beard', lk.hair);
-    this.w = M.bones.map((b, i) => A.restW[i].clone()); this.cl = 0.22; this.cr = 0.22;
+    this.w = M.bones.map((b, i) => A.restW[i].clone()); this.cl = 0.22; this.cr = 0.22; this.lw = 0; this.uw = 0; this.lph = Math.random(); this.iph = Math.random();
   }
   dispose() { this.mesh.skeleton.dispose(); this.mat.dispose(); this.plateTex.dispose(); }
 
@@ -498,6 +514,35 @@ class Athlete extends Figure {
       const kn = L ? C.lkn : C.rkn, hx = L ? C.lhx : C.rhx;
       _qu.multiply(_qt.setFromAxisAngle(AX, kn)); put(I['calf' + sfx], _qu);
       _qu.multiply(_qt.setFromAxisAngle(AX, -(hx + kn) * 0.7 + (L ? C.lft : C.rft))); put(I['foot' + sfx], _qu);
+    }
+    // Laufen, Gehen, Sprinten und ruhiges Stehen kommen aus aufgenommenen Bewegungen, solange die Figur nichts anderes tut.
+    // Beine und Becken folgen ihnen immer dann, der Oberkörper nur ohne Ball. Würfe, Abwehrhaltung, Seit- und Rückwärtsschritte bleiben eigene Posen.
+    const mv = this.mv;
+    if (A.hasClips && mv) {
+      const busy = p.gk || p.shot || p.jumpT > 0 || p.prone > 0 || p.stun > 0 || p.feint > 0 || p.lunge > 0 || p.swipe > 0 || p.blockT > 0 || p.clinch > 0 || p.push > 0 || p.bump > 0 || this.land > 0 || mv.goal || (mv.defending && mv.k < 0.9);
+      const sp = mv.speed, sc = this.root.scale.y;
+      let tl = 0, tu = 0;
+      if (!busy) { const fwd = sp < 0.4 ? 1 : clamp(mv.fw / sp, 0, 1); tl = clamp((fwd - 0.55) / 0.3, 0, 1); tu = held || mv.catching || p.armT > 0 || p.clamp > 0 ? 0 : tl; }
+      const kk = Math.min(1, (dt || 0.016) * 9); this.lw += (tl - this.lw) * kk; this.uw += (tu - this.uw) * kk;
+      if (this.lw > 0.01) {
+        const CL = A.clips; let ca, cb, mixv, pha, phb, stride;
+        // Solange ein Schritt so lang ist wie in der Aufnahme, rutscht kein Fuß. Deshalb läuft über weite Tempobereiche genau eine Bewegung (nur langsamer oder schneller),
+        // gemischt wird nur in schmalen Übergängen: Stehen/Gehen bis 0,9 m/s, Gehen/Laufen von 1,7 bis 3,1 m/s, Laufen/Sprint ab 6,7 m/s oder mit Sprinttaste.
+        if (sp < 1.7) { ca = CL.idle; cb = CL.walk; mixv = clamp((sp - 0.12) / 0.8, 0, 1); stride = CL.walk.stride * sc; this.smix = 0; }
+        else if (sp < 3.1) { ca = CL.walk; cb = CL.jog; mixv = ease((sp - 1.7) / 1.4); stride = lerp(CL.walk.stride, CL.jog.stride, mixv) * sc; this.smix = 0; }
+        else { ca = CL.jog; cb = CL.sprint; this.smix = (this.smix || 0) + ((p.sprint ? 1 : clamp((sp - 6.7) / 1.4, 0, 1)) - (this.smix || 0)) * Math.min(1, (dt || 0.016) * 6); mixv = this.smix; stride = lerp(CL.jog.stride, CL.sprint.stride, mixv) * sc; }
+        this.lph += mv.moved / stride; this.iph += (dt || 0) / 2.5;
+        clipPose(ca, ca === CL.idle ? this.iph : this.lph + ca.off, _pa, _ta); clipPose(cb, this.lph + cb.off, _pb, _tb);
+        const CB = A.CB, part = A.part, lw = this.lw, uw = this.uw;
+        for (let b = 0; b < CB.length; b++) { const w = part[b] === 1 ? lw : part[b] === 2 ? uw : 0; if (w > 0.005) nb[CB[b]].quaternion.slerp(_pa[b].slerp(_pb[b], mixv), w); }
+        nb[I.pelvis].position.lerp(_v3.fromArray(B[I.pelvis].t).add(_ta.lerp(_tb, mixv)), lw);
+        // kein Fuß unter dem Hallenboden: sinkt einer durch das Mischen zu tief, hebt sich das Becken um genau so viel
+        if (p.h <= 0) {
+          nb[0].updateMatrixWorld(true); let lift = 0;
+          for (const nm of ['ball_l', 'ball_r', 'foot_l', 'foot_r']) { this.mesh.worldToLocal(_v3.setFromMatrixPosition(nb[I[nm]].matrixWorld)); lift = Math.max(lift, (nm[0] === 'b' ? 0.013 : 0.055) - _v3.y); }
+          if (lift > 0) nb[I.pelvis].position.addScaledVector(A.upL, Math.min(lift, 0.2) * lw);
+        }
+      }
     }
     // Finger: locker gekrümmt, am Ball fester, im Block und beim Torwart gestreckt
     const open = p.blockT > 0 || p.swipe > 0 || (p.gk && !held), tl = open ? 0.04 : held && p.gk ? 0.42 : 0.22, tr = open ? 0.04 : held ? 0.42 : 0.22, k = Math.min(1, (dt || 0.016) * 14);
