@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Handball Arena</title>
-<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man wählt Land, Liga und Verein der Saison 2026/27, sieht die beste Sieben mit Spielwerten und spielt sieben gegen sieben gegen den Computer, mit Stick, drei Tasten, Wurf-Timing, Finten und einer Kamera hinter dem Angriff. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Basketball- und Fußballspiele.">
+<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man wählt Land, Liga und Verein der Saison 2026/27, sieht die beste Sieben mit Spielwerten und spielt sieben gegen sieben gegen den Computer, mit Stick, drei Tasten, Wurf-Timing, Finten und einer Kamera, die immer in die eigene Angriffsrichtung blickt. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Basketball- und Fußballspiele.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,6 +64,9 @@ h1,h2,h3,p{margin:0}
 #stickbase{position:absolute;width:7.8em;height:7.8em;margin:-3.9em 0 0 -3.9em;border-radius:50%;left:calc(7.2em + var(--sl));top:calc(100% - 6em);pointer-events:none;opacity:.62;transition:opacity .15s;
   background:radial-gradient(circle,rgba(255,255,255,.03) 54%,rgba(255,255,255,.13) 56%,rgba(10,13,20,.34) 58%,rgba(10,13,20,.34) 96%,rgba(255,255,255,.5) 97%);box-shadow:0 .3em 1.2em rgba(0,0,0,.35)}
 #stickbase.on{opacity:1}
+#stickbase.sprint::before{background:conic-gradient(#ffd23a calc(var(--s,100)*1%),rgba(255,255,255,.1) 0);opacity:1;inset:-.6em}
+#stickbase.tired::before{background:conic-gradient(#ff4b3a calc(var(--s,100)*1%),rgba(255,255,255,.1) 0)}
+#stickbase.sprint #stickknob{box-shadow:0 0 0 .2em rgba(255,210,58,.9),0 .25em .9em rgba(0,0,0,.55)}
 #stickbase::before{content:"";position:absolute;inset:-.45em;border-radius:50%;background:conic-gradient(#5fd0ff calc(var(--s,100)*1%),rgba(255,255,255,.1) 0);-webkit-mask:radial-gradient(circle,transparent 66%,#000 67%);mask:radial-gradient(circle,transparent 66%,#000 67%);opacity:.9}
 #stickknob{position:absolute;left:50%;top:50%;width:3.4em;height:3.4em;margin:-1.7em 0 0 -1.7em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d2e2 60%,#8d98ad);box-shadow:0 .25em .9em rgba(0,0,0,.55),inset 0 -.15em .3em rgba(0,0,0,.25)}
 .btn{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;color:#fff;
@@ -222,19 +225,20 @@ h1,h2,h3,p{margin:0}
     <h2>Steuerung</h2>
     <div class="grid4">
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
-      <b>Stick</b><span>Laufen und zielen. Ganz durchdrücken sprintet.</span><span>Laufen, ganz durchdrücken sprintet</span>
-      <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler</span><span>Zum Spieler am Ball wechseln</span>
-      <b>Wurf · Zugriff</b><span>Halten: Ausholen und Sprung. Im grünen Bereich loslassen.</span><span>Ball am Gegner erobern</span>
+      <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
+      <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Zum Spieler am Ball wechseln</span>
+      <b>Wurf · Zugriff</b><span>Halten: Ausholen und Sprung. Im grünen Bereich loslassen.</span><span>Aus der Nähe: Ball erobern. Aus der Distanz: Schritt zum Gegner, dann Zugriff.</span>
       <b>Finte · Block</b><span>Schritt zur Seite, lässt Abwehrspieler ins Leere laufen</span><span>Arme hoch gegen den Wurf</span>
     </div>
-    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte.</p>
+    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
   <section class="screen veil center" id="settings">
     <h2>Einstellungen</h2>
     <div class="set">
-      <div class="seg">Kamera <div id="o-cam"><button data-v="action">Action hinter dem Angriff</button><button data-v="tv">TV von der Seite</button></div></div>
+      <div class="seg">Kamera <div id="o-cam"><button data-v="team">Mein Team</button><button data-v="action">2K-Stil</button><button data-v="tv">TV</button></div></div>
+      <p class="fine" style="max-width:34em;text-align:left">Mein Team: Die Kamera blickt immer in deine Angriffsrichtung. In der Abwehr kommt der Gegner auf dich zu, und der Stick behält seine Richtung. 2K-Stil: Die Kamera steht hinter der Mannschaft mit Ball und schwenkt bei Ballwechsel. TV: Blick von der Seite.</p>
       <div class="seg">Ton <div id="o-snd"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
       <div class="seg">Gegner <div id="o-diff2"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
     </div>
@@ -261,6 +265,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

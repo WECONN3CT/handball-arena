@@ -1,20 +1,23 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js';
-import { Arena } from './render.js';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js';
-import { createInput } from './input.js';
-import { audio } from './audio.js';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=3';
+import { Arena } from './render.js?v=3';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=3';
+import { createInput } from './input.js?v=3';
+import { audio } from './audio.js?v=3';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const app = $('#app');
 const byId = id => TEAMS.find(t => t.id === id);
-const cfg = { home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'action' };
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('hba-cfg2') || '{}')); } catch (e) {}
-const save = () => { try { localStorage.setItem('hba-cfg2', JSON.stringify(cfg)); } catch (e) {} };
+// Kamera: 'team' = immer in die eigene Angriffsrichtung, 'action' = 2K-Stil (schwenkt bei Ballwechsel), 'tv' = von der Seite
+const CAMS = ['team', 'action', 'tv'], CAMNAME = { team: 'Mein Team', action: '2K-Stil', tv: 'TV' };
+const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team' };
+const adopt = o => { if (!o) return; const keepCam = o.v === 3; Object.assign(cfg, o, keepCam ? null : { cam: 'team' }); cfg.v = 3; if (!CAMS.includes(cfg.cam)) cfg.cam = 'team'; };
+try { adopt(JSON.parse(localStorage.getItem('hba-cfg3') || localStorage.getItem('hba-cfg2') || 'null')); } catch (e) {}
+const save = () => { try { localStorage.setItem('hba-cfg3', JSON.stringify(cfg)); } catch (e) {} };
 
 let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc = 0, last = 0, seenHow = false;
-const view = { human: [false, false], me: 0, cam: 'action' };
+const view = { human: [false, false], me: 0, cam: 'team', held: false };
 const sel = { side: 0, country: 'de', show: null };
 
 // ---------------------------------------------------------------- Layout (immer Querformat, kein Zoom)
@@ -157,6 +160,8 @@ function onEvent(e) {
     case 'catch': audio.catch(); break;
     case 'bounce': audio.bounce(); break;
     case 'feint': audio.feint(); break;
+    case 'lunge': audio.feint(); break;
+    case 'bump': audio.catch(); if (e.team === view.me) toast('Gestoppt!', 700); break;
     case 'fooled': toast('Ausgetanzt!', 800); break;
     case 'timing': if (e.team === view.me) timing(e); break;
     case 'shot': audio.shot(); audio.ooh(); break;
@@ -184,10 +189,14 @@ function onEvent(e) {
 const STEP = 1 / 60;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  // Bildabstände, die fast genau ein, zwei oder drei Rechenschritte lang sind, zählen als genau so lang.
+  // Sonst fällt ab und zu ein Schritt aus oder es laufen zwei auf einmal, und das sieht man als Ruckeln.
+  const nf = Math.round(dt / STEP); if (nf >= 1 && nf <= 3 && Math.abs(dt - nf * STEP) < 0.004) dt = nf * STEP;
   if (S && !paused) {
     acc += dt; let n = 0;
-    while (acc >= STEP && n++ < 5) {
+    if (mode === 'match') view.held = input.held();
+    while (acc >= STEP - 1e-6 && n++ < 5) {
       const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), null] : null;
       step(S, STEP, inp);
       if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
@@ -197,12 +206,12 @@ function frame(now) {
     }
     if (acc > STEP * 5) acc = 0;
   }
-  if (S) arena.update(S, paused ? 0 : dt, view);
+  if (S) arena.update(S, paused ? 0 : dt, view, paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
   arena.render(dt);
   if (mode === 'match' && S) hud(now);
 }
 
-let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1;
+let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null;
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
@@ -211,7 +220,8 @@ function hud(now) {
   if (atk !== lastAtk) { lastAtk = atk; $('#pad').classList.toggle('def', !atk); }
   const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
   if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
-  $('#stickbase').style.setProperty('--s', Math.round(p.stam * 100));
+  const stam = Math.round(p.stam * 100); if (stam !== lastStam) { lastStam = stam; $('#stickbase').style.setProperty('--s', stam); }
+  if (p.tired !== lastTired) { lastTired = p.tired; $('#stickbase').classList.toggle('tired', !!p.tired); }
   $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && S.poss === 0);
   if (toastT && now > toastT) { toastT = 0; $('#toast').classList.remove('on'); }
 }
@@ -224,7 +234,7 @@ function fullscreen() {
 
 function boot(data) {
   if (boot.done) return; boot.done = true;
-  if (data && data.cfg) Object.assign(cfg, data.cfg);
+  if (data && data.cfg) adopt(data.cfg);
   if (!byId(cfg.home)) cfg.home = 'thw'; if (!byId(cfg.away) || cfg.away === cfg.home) cfg.away = cfg.home === 'scm' ? 'fbe' : 'scm';
   arena = new Arena($('#gl')); input = createInput(app);
   layout(); window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 250));
@@ -245,11 +255,11 @@ function boot(data) {
   seg('#o-diff', v => cfg.diff = v); seg('#o-diff2', v => cfg.diff = v); seg('#o-len', v => cfg.len = +v);
   seg('#o-cam', v => { cfg.cam = v; view.cam = v; }); seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); });
   const pause = () => { if (mode !== 'match' || paused) return; paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
-  const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; $('#p-cam').textContent = cfg.cam === 'action' ? 'Kamera: Action' : 'Kamera: TV'; };
+  const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; $('#p-cam').textContent = 'Kamera: ' + CAMNAME[cfg.cam]; };
   $('#pausebtn').addEventListener('click', pause);
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
-  click('#p-cam', () => { cfg.cam = cfg.cam === 'action' ? 'tv' : 'action'; view.cam = cfg.cam; save(); pauseLabels(); });
+  click('#p-cam', () => { cfg.cam = CAMS[(CAMS.indexOf(cfg.cam) + 1) % CAMS.length]; view.cam = cfg.cam; save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
   click('#p-quit', () => { startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {

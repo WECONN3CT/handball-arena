@@ -10,9 +10,9 @@ const hyp = Math.hypot;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export const DIFF = {
-  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95 },
-  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1 },
-  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03 }
+  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95, dodge: 0.14 },
+  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1, dodge: 0.3 },
+  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03, dodge: 0.44 }
 };
 
 const fwd = t => (t === 0 ? 1 : -1);
@@ -35,10 +35,11 @@ export function createMatch(o) {
     t: 0, phase: 'pre', phaseT: 0, half: 1, clock: 0, halfLen: o.halfLen || 150,
     score: [0, 0], poss: 0, shotClock: 0, firstKick: 0, warned: false,
     human: o.human || [true, false], ctrl: [2, 9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
+    buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null,
     stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001] },
-    ball: { x: 20, y: 10, h: 1.1, vx: 0, vy: 0, state: 'held', holder: 2, from: -1, target: -1, lastTeam: 0, t: 0, dur: 1, looseT: 0, tested: {}, shot: null, tx: 0, ty: 0, h0: 1.5, hT: 1 }
+    ball: { x: 20, y: 10, h: 1.1, vx: 0, vy: 0, state: 'held', holder: 2, from: -1, target: -1, lastTeam: 0, t: 0, dur: 1, looseT: 0, tested: {}, shot: null, sw: [true, true], tx: 0, ty: 0, h0: 1.5, hT: 1 }
   };
   for (let t = 0; t < 2; t++) {
     const base = S.human[t] ? DIFF.mittel : DIFF[o.diff || 'mittel'];
@@ -52,7 +53,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0
+        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0
       });
     }
   }
@@ -70,7 +71,7 @@ export function kickoff(S, t) {
     if (p.gk) { p.x = ownGX(p.team) + f * 1.2; p.y = GC; }
     else { p.x = 20 - f * (k ? KD : OD)[p.role]; p.y = (k ? KY : OY)[p.role]; }
     p.vx = p.vy = 0; p.face = p.team === 0 ? 0 : Math.PI; p.h = 0; p.jumpT = 0; p.shot = null; p.charge = 0; p.charging = false;
-    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false;
+    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0;
   }
   const b = S.ball; b.state = 'held'; b.holder = t * 7 + 2; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9];
@@ -149,7 +150,7 @@ function giveBall(S, p) {
   if (S.human[t] && !p.gk) S.ctrl[t] = p.id;
   if (S.human[o]) {
     const c = S.players[S.ctrl[o]];
-    if (prev !== p.team || hyp(c.x - p.x, c.y - p.y) > 7) { const n = bestDefender(S, o, p.x, p.y, -1); if (n) S.ctrl[o] = n.id; }
+    if (c.lunge <= 0 && (prev !== p.team || hyp(c.x - p.x, c.y - p.y) > 5)) { const n = bestDefender(S, o, p.x, p.y, -1); if (n) S.ctrl[o] = n.id; }
   }
   holdBall(S);
 }
@@ -170,7 +171,7 @@ function holdBall(S) {
 }
 
 function looseBall(S, x, y, vx, vy, lastTeam) {
-  const b = S.ball; b.state = 'loose'; b.holder = -1; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.looseT = 0; b.lastTeam = lastTeam; b.shot = null;
+  const b = S.ball; b.state = 'loose'; b.holder = -1; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.looseT = 0; b.lastTeam = lastTeam; b.shot = null; b.sw = [false, false];
 }
 
 function doPass(S, p, m) {
@@ -237,20 +238,22 @@ function releaseShot(S, p) {
   ev(S, 'shot', { id: p.id, power: q });
 }
 
-function tryTackle(S, d, c) {
+function tryTackle(S, d, c, run) {
   d.armT = 0.25;
   const humanCtrl = S.human[d.team] && S.ctrl[d.team] === d.id;
-  d.cool = humanCtrl ? 1.3 : 1.0;
+  d.cool = run ? 1.4 : 1.2; d.lunge = 0; d.lungeTo = -1;
   // von vorn (zwischen Ballführer und eigenem Tor) klappt der Zugriff besser als von hinten
   const gx = ownGX(d.team), front = hyp(d.x - gx, d.y - GC) < hyp(c.x - gx, c.y - GC);
-  const ch = (humanCtrl ? (front ? 0.3 : 0.14) : S.tp[d.team].tackle) + (c.drib ? 0.04 : 0);
+  const ch = (humanCtrl ? (front ? (run ? 0.2 : 0.28) : 0.12) : S.tp[d.team].tackle) + (c.drib ? 0.04 : 0);
   if (Math.random() < ch) {
     c.stun = 0.45; c.charge = 0; c.charging = false;
     S.stats.steals[d.team]++;
     giveBall(S, d);
     ev(S, 'steal', { id: d.id, team: d.team });
   } else {
-    d.stun = humanCtrl ? 0.55 : 0.38; ev(S, 'tackleFail', { id: d.id });
+    // kein Ballgewinn: von vorn wird der Ballführer wenigstens gebremst
+    if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.25; ev(S, 'bump', { id: d.id, team: d.team }); }
+    else { d.stun = humanCtrl ? (run ? 0.6 : 0.42) : 0.38; ev(S, 'tackleFail', { id: d.id }); }
   }
 }
 
@@ -319,21 +322,42 @@ function selectPassTarget(S, p, mx, my) {
 }
 
 function human(S, t, I, dt) {
-  const prev = S.prevIn[t], A = I.a && !prev.a, Bdn = I.b && !prev.b, Bup = !I.b && prev.b, Cdn = I.c && !prev.c;
+  const prev = S.prevIn[t], B = S.buf[t], A = I.a && !prev.a, Bdn = I.b && !prev.b, Bup = !I.b && prev.b, Cdn = I.c && !prev.c;
   const b = S.ball, holder = b.state === 'held' ? S.players[b.holder] : null;
   if (holder && holder.team === t && !holder.gk && S.ctrl[t] !== holder.id) S.ctrl[t] = holder.id;
-  if (b.state === 'loose' && A) { const n = nearestField(S, t, b.x, b.y, -1); if (n) S.ctrl[t] = n.id; }
+  // freier Ball: einmal von selbst auf den nächsten Spieler wechseln, danach mit der Wechsel-Taste
+  if (b.state === 'loose' && (A || !b.sw[t])) { b.sw[t] = true; const n = nearestField(S, t, b.x, b.y, -1); if (n) S.ctrl[t] = n.id; }
+  // Tastendruck kurz merken: wer Pass oder Wurf drückt, während der Ball noch zu ihm fliegt, spielt direkt weiter
+  const ours = holder ? holder.team === t : b.state === 'pass' && S.players[b.from].team === t;
+  if (ours) { if (A) B.a = S.t; if (Bdn) B.b = S.t; if (Cdn) B.c = S.t; }
   const p = S.players[S.ctrl[t]];
-  const m = hyp(I.mx, I.my);
+  const m = Math.min(1, hyp(I.mx, I.my));
   const free = !(p.stun > 0 || p.jumpT > 0 || p.shot || p.feint > 0);
-  // Sprint: Stick ganz durchdrücken. Kostet Ausdauer.
-  if (p.stam < 0.04) p.tired = true; else if (p.stam > 0.35) p.tired = false;
-  p.sprint = free && m > 0.93 && !p.tired;
+  const oppHas = !!holder && holder.team !== t;
+  if (p.stam < 0.04) p.tired = true; else if (p.stam > 0.3) p.tired = false;
+  p.sprint = free && !!I.s && m > 0.6 && !p.tired;
+  S.idle[t] = m > 0.12 ? 0 : S.idle[t] + dt;
   if (free) {
-    let spd = (holder === p ? 5.2 : 6.0) * S.tp[t].spd * (p.sprint ? 1.2 : 1);
-    if (p.lunge > 0) spd *= 1.5;
-    const k = Math.min(1, dt * 12);
-    p.vx += (I.mx * spd - p.vx) * k; p.vy += (I.my * spd - p.vy) * k;
+    const lt = p.lunge > 0 && p.lungeTo >= 0 ? S.players[p.lungeTo] : null;
+    if (lt && holder === lt) {
+      // Zugriff aus der Distanz: ein schneller Schritt zum Ballführer, bei Kontakt folgt der Zugriff von selbst
+      const dx = lt.x - p.x, dy = lt.y - p.y, d = hyp(dx, dy) || 1;
+      p.vx = dx / d * 9.4; p.vy = dy / d * 9.4;
+      if (d < 1.55 && lt.protect <= 0 && !lt.shot) tryTackle(S, p, lt, true);
+    } else if (b.state === 'pass' && b.target === p.id && m < 0.25) {
+      // Pass unterwegs und Stick losgelassen: der Empfänger läuft dem Ball entgegen
+      moveTo(p, b.tx, b.ty, 6.2 * S.tp[t].spd, dt, 14);
+    } else if (oppHas && !holder.gk && S.idle[t] > 0.45 && hyp(defendSlot(S, p).x - p.x, defendSlot(S, p).y - p.y) > 1.8) {
+      // Stick losgelassen: der Spieler rückt von selbst zurück in den Abwehrverbund
+      const sl = defendSlot(S, p); moveTo(p, sl.x, sl.y, 4.8, dt);
+    } else {
+      let spd = (holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
+      if (p.lunge > 0) spd *= 1.5;
+      const tx = I.mx * spd, ty = I.my * spd;
+      // Anlaufen zügig, Abstoppen und Umdrehen noch zügiger
+      const k = Math.min(1, dt * (m < 0.1 || p.vx * tx + p.vy * ty < 0 ? 22 : 15));
+      p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
+    }
   }
   p.stam = clamp(p.stam + (p.sprint ? -0.2 : 0.22) * dt, 0, 1);
   p.passT = -1;
@@ -349,26 +373,26 @@ function human(S, t, I, dt) {
         releaseShot(S, p);
       }
     } else if (!p.shot && p.feint <= 0) {
-      if (A) doPass(S, p, S.players[p.passT]);
-      else if (Bdn) startShot(S, p, GC, 0.5, true);
-      else if (Cdn && p.cool <= 0 && p.stun <= 0) feint(S, p, I.mx, I.my);
+      if (S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
+      else if (I.b && S.t - B.b < 0.4) { B.b = -9; startShot(S, p, GC, 0.5, true); }
+      else if (S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
     }
   } else {
-    const oppHas = holder && holder.team !== t;
     // läuft der gesteuerte Spieler dem Angriff nur hinterher, übernimmt automatisch ein Abwehrspieler vor dem Ball
-    if (oppHas && !holder.gk && Math.abs(p.x - ownGX(t)) > Math.abs(holder.x - ownGX(t)) + 4) { const n = bestDefender(S, t, holder.x, holder.y, -1); if (n) S.ctrl[t] = n.id; }
+    if (oppHas && !holder.gk && p.lunge <= 0 && Math.abs(p.x - ownGX(t)) > Math.abs(holder.x - ownGX(t)) + 4) { const n = bestDefender(S, t, holder.x, holder.y, -1); if (n) S.ctrl[t] = n.id; }
     if (oppHas || b.state === 'shot' || (b.state === 'pass' && S.players[b.from].team !== t)) {
       if (A) {
         const tx = holder ? holder.x : b.x, ty = holder ? holder.y : b.y;
         let n = bestDefender(S, t, tx, ty, -1);
         if (n && n.id === p.id) n = bestDefender(S, t, tx, ty, p.id);
-        if (n) S.ctrl[t] = n.id;
+        if (n) { S.ctrl[t] = n.id; p.lunge = 0; }
       }
       if (Cdn && free && p.cool <= 0) { p.blockT = 0.6; p.cool = 0.7; ev(S, 'jumpblock', { id: p.id }); }
       else if (Bdn && free && p.cool <= 0 && holder && !holder.gk) {
         const d = hyp(holder.x - p.x, holder.y - p.y);
-        if (d < 1.65 && holder.protect <= 0 && !holder.shot) tryTackle(S, p, holder);
-        else { p.lunge = 0.22; p.cool = 0.5; }
+        if (d < 1.7 && holder.protect <= 0 && !holder.shot) tryTackle(S, p, holder);
+        else if (d < 4.5) { p.lunge = 0.34; p.lungeTo = holder.id; p.cool = 0.55; holder.react = true; ev(S, 'lunge', { id: p.id }); }
+        else { p.lunge = 0.22; p.lungeTo = -1; p.cool = 0.4; }
       }
     }
   }
@@ -402,6 +426,12 @@ function aiCarrier(S, p, dt) {
   const t = p.team, tp = S.tp[t], gx = atkGX(t), f = fwd(t);
   const dG = cdist(p.x, p.y, gx), press = oppDist(S, p);
   p.think -= dt;
+  if (p.react) {
+    // ein Abwehrspieler stürzt heran: je nach Spielstärke weicht der Ballführer aus oder spielt sofort ab
+    p.react = false;
+    if (p.cool <= 0 && p.protect <= 0.25 && Math.random() < tp.dodge) { feint(S, p, 0, 0); return; }
+    if (Math.random() < tp.dodge) p.think = 0;
+  }
   if (p.think <= 0 && p.protect <= 0.25) {
     p.think = tp.think * rnd(0.7, 1.3);
     const q = shotQuality(S, p), late = S.shotClock > 20;
@@ -425,7 +455,7 @@ function aiCarrier(S, p, dt) {
   }
   const ty = clamp(p.y * 0.6 + GC * 0.4 + p.drive, 1.5, 18.5);
   const tx = gx - f * (creaseDepth(ty) + 0.75);
-  moveTo(p, tx, ty, 5.3 * tp.spd, dt);
+  moveTo(p, tx, ty, 5.3 * tp.spd * (p.bump > 0 ? 0.4 : 1), dt);
 }
 
 function aiField(S, p, dt) {
@@ -506,7 +536,7 @@ function aiGK(S, g, dt) {
 function physics(S, dt) {
   const P = S.players, b = S.ball;
   for (const p of P) {
-    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt;
+    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt;
     if (p.feint > 0) { p.feint -= dt; p.vx = p.fvx; p.vy = p.fvy; if (p.feint <= 0) { p.vx *= 0.4; p.vy *= 0.4; } }
     if (p.jumpT > 0) {
       p.jumpT -= dt; p.x += p.jvx * dt; p.y += p.jvy * dt; p.vx = p.jvx; p.vy = p.jvy;
@@ -573,6 +603,15 @@ function ballUpdate(S, dt) {
   const b = S.ball, P = S.players;
   if (b.state === 'held') { holdBall(S); return; }
   if (b.state === 'dead') { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.9; b.vy *= 0.9; b.h = Math.max(0.12, b.h - dt * 3); return; }
+  if (b.state === 'pass' && b.t < b.dur + 0.1) {
+    // der Pass folgt dem Empfänger ein Stück weit, damit er auch ankommt, wenn der Empfänger die Richtung wechselt
+    const tg = P[b.target], rem = Math.max(0, b.dur - b.t) * 0.5;
+    const ax = tg.x + tg.vx * rem - b.x, ay = tg.y + tg.vy * rem - b.y, ad = hyp(ax, ay), sp = hyp(b.vx, b.vy);
+    if (ad > 0.6 && sp > 1) {
+      const k = Math.min(1, dt * 7); let nx = b.vx / sp * (1 - k) + ax / ad * k, ny = b.vy / sp * (1 - k) + ay / ad * k; const n = hyp(nx, ny) || 1;
+      b.vx = nx / n * sp; b.vy = ny / n * sp;
+    }
+  }
   const x0 = b.x, y0 = b.y, x1 = b.x + b.vx * dt, y1 = b.y + b.vy * dt;
   if (b.state === 'pass') {
     b.t += dt; const u = clamp(b.t / b.dur, 0, 1.2);
