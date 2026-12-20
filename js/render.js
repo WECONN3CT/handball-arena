@@ -1,6 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=16';
+import { L, W, GY0, GY1, GC } from './sim.js?v=17';
+import { SIL, SIL_W } from './logo.js?v=17';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -132,7 +133,8 @@ const POSE = {
   relHip: { rsz: -0.95, rsp: 1.3, rsy: 0, rsx: 0, rel: -0.15, twist: 0.7, lean: 0.3, bend: 0.32, hipY: -0.1, lsx: 0.4, lsz: 0.3, lel: -1.0, lkn: 0.55, rkn: 0.3, lhx: -0.5, rhx: 0.35 },
   // Schlagwurf aus dem Stand: Stemmschritt mit dem linken Bein
   stemm: { lhx: -0.55, lkn: 0.25, rhx: 0.4, rkn: 0.55, hipY: -0.05 },
-  jump: { lhx: 0.35, lkn: 0.6, rhx: -1.05, rkn: 1.3, lhz: 0, rhz: -0.15 },
+  // Absprung vom linken Bein: es hängt lang nach unten, das rechte ist im Knie nach hinten angewinkelt
+  jump: { lhx: 0.42, lkn: 0.28, rhx: -0.5, rkn: 1.75, lhz: 0.05, rhz: -0.12, lft: 0.5, rft: 0.4 },
   pass: { rsx: 0, rsz: -1.0, rsp: 1.25, rsy: -0.7, rel: -0.3, twist: 0.5, lean: 0.28, lsx: 0.4, lel: -0.8 },
   passF: { rsx: 0.1, rsz: -0.45, rsp: 1.5, rsy: 0, rel: -0.35, twist: 0.7, lean: 0.34, lsx: 0.5, lel: -0.9 },
   clap: { lsx: -1.15, rsx: -1.15, lsz: -0.25, rsz: 0.25, lel: -1.0, rel: -1.0, lean: 0.05, twist: 0 },
@@ -382,7 +384,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=16')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=17')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -542,16 +544,25 @@ export class Arena {
     const PW = 46, PH = 23, pxm = 2048 / PW;
     const tex = canvasTex(2048, 1024, (c, w, h) => {
       const cx = w / 2, cy = h / 2, m = v => v * pxm;
-      c.fillStyle = '#10141c'; c.fillRect(0, 0, w, h);
-      // Auslaufzone
-      c.fillStyle = '#16233d'; c.fillRect(cx - m(22.4), cy - m(11.3), m(44.8), m(22.6));
-      // Spielfläche
-      const g = c.createLinearGradient(0, cy - m(10), 0, cy + m(10)); g.addColorStop(0, '#262b35'); g.addColorStop(0.5, '#2c323d'); g.addColorStop(1, '#242932');
+      c.fillStyle = '#0a0f1a'; c.fillRect(0, 0, w, h);
+      // Auslaufzone: dunkles Blau mit hellem Rand, darin spiegeln sich die Banden
+      c.fillStyle = '#0f1d38'; c.fillRect(cx - m(22.4), cy - m(11.3), m(44.8), m(22.6));
+      for (const sgn of [-1, 1]) { const g0 = c.createLinearGradient(0, cy + sgn * m(11.3), 0, cy + sgn * m(9.9)); g0.addColorStop(0, 'rgba(150,190,255,.26)'); g0.addColorStop(1, 'rgba(150,190,255,0)'); c.fillStyle = g0; c.fillRect(cx - m(22.4), cy + (sgn > 0 ? m(9.9) : -m(11.3)), m(44.8), m(1.4)); }
+      // Spielfläche: kräftiges Hallenblau, zur Mitte heller, mit Lichtschein der Scheinwerfer
+      const g = c.createLinearGradient(cx - m(20), 0, cx + m(20), 0); g.addColorStop(0, '#163f82'); g.addColorStop(0.5, '#2260b8'); g.addColorStop(1, '#163f82');
       c.fillStyle = g; c.fillRect(cx - m(20), cy - m(10), m(40), m(20));
-      // feine Dielenstruktur
-      c.globalAlpha = 0.05; c.strokeStyle = '#fff'; c.lineWidth = 1;
-      for (let y = -10; y <= 10; y += 0.5) { c.beginPath(); c.moveTo(cx - m(20), cy + m(y)); c.lineTo(cx + m(20), cy + m(y)); c.stroke(); }
+      const gl = c.createRadialGradient(cx, cy - m(2), m(2), cx, cy, m(21)); gl.addColorStop(0, 'rgba(255,255,255,.13)'); gl.addColorStop(0.6, 'rgba(255,255,255,.03)'); gl.addColorStop(1, 'rgba(0,0,20,.22)');
+      c.fillStyle = gl; c.fillRect(cx - m(20), cy - m(10), m(40), m(20));
+      // Bahnen des Sportbodens
+      c.globalAlpha = 0.045; c.strokeStyle = '#fff'; c.lineWidth = 1;
+      for (let x = -20; x <= 20; x += 1) { c.beginPath(); c.moveTo(cx + m(x), cy - m(10)); c.lineTo(cx + m(x), cy + m(10)); c.stroke(); }
       c.globalAlpha = 1;
+      // Bodenaufkleber: Wortmarke in beiden Hälften
+      c.save(); c.globalAlpha = 0.12; c.fillStyle = '#fff'; c.font = '900 italic 150px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (const sgn of [-1, 1]) c.fillText(NAME, cx + sgn * m(6.3), cy + sgn * m(5.6));
+      c.font = '800 34px "Arial Narrow", Arial, sans-serif'; c.globalAlpha = 0.15;
+      for (const sgn of [-1, 1]) c.fillText('H A N D B A L L', cx + sgn * m(6.3), cy + sgn * m(5.6) + 92);
+      c.restore();
       const crease = (gx, dir, r) => {
         c.beginPath();
         c.moveTo(gx, cy - m(1.5) - m(r));
@@ -563,7 +574,7 @@ export class Arena {
       for (const dir of [1, -1]) {
         const gx = cx - dir * m(20);
         c.save(); c.beginPath(); c.rect(cx - m(20), cy - m(10), m(40), m(20)); c.clip();
-        crease(gx, dir, 6); const cg = c.createRadialGradient(gx, cy, m(1), gx, cy, m(7.5)); cg.addColorStop(0, '#2b74e8'); cg.addColorStop(1, '#1a4fb8');
+        crease(gx, dir, 6); const cg = c.createRadialGradient(gx, cy, m(1), gx, cy, m(7.5)); cg.addColorStop(0, '#0d2450'); cg.addColorStop(1, '#0a1a3c');
         c.fillStyle = cg; c.fill();
         c.lineWidth = 3.2; c.strokeStyle = '#ffffff'; crease(gx, dir, 6); c.stroke();
         c.setLineDash([m(0.15) * 4.4, m(0.15) * 4.4]); crease(gx, dir, 9); c.stroke(); c.setLineDash([]);
@@ -572,11 +583,14 @@ export class Arena {
       }
       c.strokeStyle = '#fff'; c.lineWidth = 3.2; c.strokeRect(cx - m(20), cy - m(10), m(40), m(20));
       c.beginPath(); c.moveTo(cx, cy - m(10)); c.lineTo(cx, cy + m(10)); c.stroke();
+      // Mittelkreis mit dem Logo: gelbe Scheibe, dunkle Figur im Sprungwurf
+      c.beginPath(); c.arc(cx, cy, m(2), 0, 7); c.fillStyle = '#ffd23a'; c.fill();
+      { const sc = m(3.1) / 1000; c.save(); c.translate(cx - SIL_W * sc / 2 + m(0.08), cy - m(1.55)); c.scale(sc, sc); c.fillStyle = '#0a0e17'; c.fill(new Path2D(SIL), 'evenodd'); c.restore(); }
       c.beginPath(); c.arc(cx, cy, m(2), 0, 7); c.stroke();
-      c.globalAlpha = 0.07; c.fillStyle = '#fff'; c.font = '900 italic 120px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center';
-      c.fillText(NAME, cx, cy - m(4.2)); c.fillText(NAME, cx, cy + m(6.3)); c.globalAlpha = 1;
+      // Wechselzonen an der Seitenlinie
+      c.fillStyle = '#fff'; for (const sgn of [-1, 1]) c.fillRect(cx + sgn * m(4.5) - 1.6, cy + m(10) - m(0.15), 3.2, m(0.3));
     });
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05 }));
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.08 }));
     court.rotation.x = -Math.PI / 2; court.receiveShadow = true; this.scene.add(court); this.court = court;
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(140, 110), new THREE.MeshStandardMaterial({ color: 0x0c0f15, roughness: 0.9 }));
     outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; this.scene.add(outer);
@@ -848,6 +862,21 @@ export class Arena {
     const sh = this.shake * 0.5, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
     const zoom = view && view.zoom ? view.zoom : 1;
     if (this.dbg) { this.cam.fov = this.dbg.fov || 30; this.cam.updateProjectionMatrix(); this.cam.position.fromArray(this.dbg.pos); this.cam.lookAt(this.dbg.look[0], this.dbg.look[1], this.dbg.look[2]); return; }
+    const solid = () => { for (const o of this.nearObjs) o.visible = true; for (const n of this.nets) { if (n.op !== 0.55) { n.op = 0.55; for (const m of n.all) m.material.opacity = 0.55; } } };
+    if (this.cine) {
+      // gestellte Szene (Vorspann): Kamera kommt fertig von außen
+      const c = this.cine; this.cam.fov = c.fov; this.cam.updateProjectionMatrix(); this.cam.position.set(c.pos[0] + sx, c.pos[1] + sy, c.pos[2]); this.cam.lookAt(c.look[0], c.look[1], c.look[2]); solid(); return;
+    }
+    // Torjubel: nach dem Treffer (und nach der Wiederholung) geht die Kamera nah an den Torschützen und fährt langsam um ihn herum
+    const ls = S.lastScorer, cel = S.phase === 'goal' && S.phaseT < 2.0 && ls && ls.num !== '' && !(view && view.cam === 'replay') && view && view.human[view.me] ? S.players.find(p => p.team === ls.team && p.num === ls.num && !p.gk) : null;
+    if (cel) {
+      this.celT = (this.celT || 0) + dt;
+      const a = cel.face + 0.55 + this.celT * 0.3, px = X(cel.x), pz = Z(cel.y), d = 4.3 + wide * 1.2;
+      this.cam.fov = 31; this.cam.updateProjectionMatrix();
+      this.cam.position.set(clamp(px + Math.cos(a) * d, -21.5, 21.5) + sx, 1.5 + sy, clamp(pz + Math.sin(a) * d, -10.6, 10.6)); this.cam.lookAt(px, 1.32, pz);
+      this.camX = bx; this.camZ = clamp(bz, -9, 9); solid(); return;
+    }
+    this.celT = 0;
     if (view && view.cam === 'replay') {
       // Wiederholung: tiefe Kamera seitlich vor dem Tor, folgt dem Ball
       const r = view.rp, f = r.f;

@@ -44,6 +44,15 @@ h1,h2,h3,p{margin:0}
 #score .t svg{display:block} #score .ab{font-size:1.2em;letter-spacing:.04em} #score .n{font-size:1.9em;line-height:1;min-width:1.05em;text-align:center}
 #score .mid{background:var(--sig);color:#111;padding:.1em .7em;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 #score .clock{font-size:1.3em} #score .hz{font-family:var(--body);font-weight:800;font-size:.6em;letter-spacing:.08em}
+#intro{position:absolute;inset:0;z-index:40;display:none;background:var(--ink);transition:background .5s}
+#intro.on{display:block} #intro.play{background:transparent} #intro.play.logo{background:rgba(6,8,12,.5)} #intro.out{opacity:0;transition:opacity .45s}
+#intro .bar{position:absolute;left:0;right:0;height:11%;background:#000;transition:transform .5s} #intro .bar.t{top:0} #intro .bar.b{bottom:0}
+#intro.logo .bar.t{transform:translateY(-100%)} #intro.logo .bar.b{transform:translateY(100%)}
+#intro .lg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1.2em;opacity:0;transform:scale(2.4);background:radial-gradient(ellipse at center,rgba(6,8,12,.72) 0,rgba(6,8,12,.35) 45%,transparent 75%)}
+#intro.logo .lg{opacity:1;transform:scale(1);transition:transform .32s cubic-bezier(.2,1.5,.4,1),opacity .14s}
+#intro-em svg{display:block;width:9.5em;height:9.5em;filter:drop-shadow(0 .4em 1.2em rgba(0,0,0,.6))}
+#intro .wm{font-family:var(--disp);font-weight:900;font-style:italic;text-transform:uppercase;line-height:.82;text-shadow:0 .08em .5em rgba(0,0,0,.7)} #intro .wm b{display:block;font-size:7.2em;color:var(--sig);letter-spacing:.01em} #intro .wm small{display:block;font-size:1.75em;letter-spacing:.42em;font-style:normal;margin-top:.25em;color:var(--text)}
+#intro .skip{position:absolute;right:calc(1.2em + var(--sr));bottom:1em;font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);opacity:0;transition:opacity .4s} #intro.play .skip{opacity:.8} #intro.logo .skip{opacity:0}
 #bug{position:absolute;left:calc(.9em + var(--sl));top:.75em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.15em;letter-spacing:.04em;color:var(--sig);opacity:.85;text-shadow:0 .08em .4em #000}
 #app:has(#replay.on) #bug{visibility:hidden}
 #vs{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;white-space:nowrap;background:var(--panel);border-left:.3em solid var(--home);border-right:.3em solid var(--away);padding:.25em 1em;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.5em;opacity:0}
@@ -108,6 +117,7 @@ h1,h2,h3,p{margin:0}
 #hub{background:linear-gradient(180deg,rgba(6,8,12,.86) 0,rgba(6,8,12,.3) 30%,rgba(6,8,12,.5) 58%,rgba(6,8,12,.95) 100%);padding-top:.9em;padding-bottom:.6em;gap:.5em}
 #hub>*{margin-left:1.6em;margin-right:1.6em}
 .top{display:flex;align-items:center;gap:1em}
+.top .em svg{display:block;width:2.9em;height:2.9em;margin-right:.1em}
 .mark{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.1em;line-height:.9;text-transform:uppercase} .mark b{color:var(--sig);font-size:1.25em;letter-spacing:.02em} .mark small{font-size:.42em;letter-spacing:.3em;margin-left:.5em;font-style:normal;vertical-align:.5em;color:var(--text)}
 .top .k{margin-left:auto}
 .tiles{flex:1;min-height:0;display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:.6em;align-items:end}
@@ -173,6 +183,11 @@ h1,h2,h3,p{margin:0}
 <body>
 <div id="app">
   <canvas id="gl"></canvas>
+  <div id="intro" class="on">
+    <i class="bar t"></i><i class="bar b"></i>
+    <div class="lg"><span id="intro-em"></span><div class="wm"><b>HARZ</b><small>Handball</small></div></div>
+    <span class="skip">Tippen zum Überspringen</span>
+  </div>
 
   <div id="hud">
     <div id="score">
@@ -209,7 +224,7 @@ h1,h2,h3,p{margin:0}
   </div>
 
   <section class="screen on" id="hub">
-    <header class="top"><div class="mark"><b>HARZ</b><small>Handball</small></div><span class="k">Saison 2026/27 · 26 Vereine · 7 Länder</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
+    <header class="top"><span class="em" id="hub-em"></span><div class="mark"><b>HARZ</b><small>Handball</small></div><span class="k">Saison 2026/27 · 26 Vereine · 7 Länder</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
     <div class="tiles">
       <button class="tile main" id="t-play"><span class="k">Schnelles Spiel</span><span class="mu"><span id="hub-c0"></span><i>VS</i><span id="hub-c1"></span></span><strong id="hub-mu"></strong><em>Teams wählen</em></button>
       <div class="col">
@@ -291,6 +306,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=16"></script>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>

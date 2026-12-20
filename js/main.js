@@ -1,9 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=16';
-import { Arena } from './render.js?v=16';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=16';
-import { createInput } from './input.js?v=16';
-import { audio } from './audio.js?v=16';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=17';
+import { Arena, athleteReady } from './render.js?v=17';
+import { emblem } from './logo.js?v=17';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=17';
+import { createInput } from './input.js?v=17';
+import { audio } from './audio.js?v=17';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -119,7 +120,60 @@ function startAttract() {
   app.classList.remove('playing'); if (input) input.state.enabled = false;
 }
 
+// ---------------------------------------------------------------- Vorspann
+// Beim Öffnen läuft eine kurze gestellte Szene in der Halle: Anlauf, Sprungwurf in Zeitlupe über den Block, Tor, dann schlägt das Logo ein.
+// Die Szene nutzt die Spielfiguren und ihre Posen, die Spiellogik läuft dabei nicht. Tippen überspringt.
+let intro = null;
+function beginIntro() {
+  if (mode !== 'wait') return;
+  const P = S.players, sh = P.find(p => p.team === 0 && !p.gk && p.role === 2) || P[2];
+  for (const p of P) { p.vx = p.vy = 0; p.h = 0; p.jumpT = 0; p.shot = null; p.armT = 0; p.blockT = 0; p.stun = 0; p.drib = false; p.feint = 0; p.saveT = 0; p.dive = 0; p.ready = false; p.sprint = false; }
+  const def = P.filter(p => p.team === 1 && !p.gk), gk = P.find(p => p.team === 1 && p.gk), own = P.find(p => p.team === 0 && p.gk);
+  def.forEach((p, i) => { const y = 4.6 + i * 2.16; p.x = 33.5 + Math.abs(y - 10) * 0.17; p.y = y; p.face = Math.PI; });
+  gk.x = 39.2; gk.y = 10.1; gk.face = Math.PI; gk.ready = true; own.x = 0.9; own.y = 10; own.face = 0;
+  const spots = [[36.6, 1.6], [28.6, 4.3], [28.6, 15.7], [36.6, 18.4], [34.0, 11.6]];
+  P.filter(p => p.team === 0 && !p.gk && p !== sh).forEach((p, i) => { p.x = spots[i][0]; p.y = spots[i][1]; p.face = Math.atan2(10 - p.y, 40 - p.x); });
+  sh.x = 20.4; sh.y = 9.7; sh.face = 0;
+  S.phase = 'play'; S.poss = 0; S.goalTeam = -1; const b = S.ball; b.state = 'held'; b.holder = sh.id; b.vx = b.vy = 0;
+  intro = { ts: 0, real: 0, sh, gk, bl: [def[2], def[3]], goal: false, logoAt: 0, from: null, cam: null };
+  mode = 'intro'; $('#intro').classList.add('play'); audio.swell(0.3, 2.2);
+}
+function introStep(dtReal) {
+  const I = intro, sh = I.sh, b = S.ball; I.real += dtReal;
+  const rate = I.ts > 1.26 && I.ts < 1.64 ? 0.25 : I.ts >= 1.64 && I.ts < 1.86 ? 0.45 : 1, dt = dtReal * rate; I.ts += dt; const t = I.ts, tj = t - 1.2;
+  if (tj < 0) { sh.vx = 6.2; sh.x += 6.2 * dt; }
+  else if (tj < 0.66) { sh.jumpDur = 0.66; sh.jumpT = 0.66 - tj; sh.h = Math.sin(Math.PI * tj / 0.66) * 0.8; sh.vx = 3.2; sh.x += 3.2 * dt; }
+  else { sh.jumpT = 0; sh.h = 0; sh.vx *= Math.pow(0.02, dt); sh.x += sh.vx * dt; }
+  if (tj >= 0 && tj < 0.36) { sh.shot = { el: tj, kind: 'jump' }; sh.thr = 'jump'; }
+  else if (tj >= 0.36) { sh.shot = null; sh.armT = Math.max(0, 0.4 - (tj - 0.36)); }
+  for (const d of I.bl) { const u = Math.min(1, Math.max(0, (tj - 0.04) / 0.52)); d.blockT = tj > 0.04 && tj < 0.62 ? 0.4 : 0; d.h = tj > 0.04 ? Math.sin(Math.PI * u) * 0.34 : 0; }
+  if (tj >= 0.36 && !I.goal) {
+    // Ball fliegt von der Wurfhand ins lange Eck
+    if (!I.from) { const v = arena.figs[sh.id].hand(arena._v); I.from = [v.x + 20, v.z + 10, v.y]; b.state = 'shot'; b.holder = -1; b.vx = 24; b.vy = -3; audio.shot(); }
+    const u = Math.min(1, (tj - 0.36) / 0.34); b.x = I.from[0] + (39.75 - I.from[0]) * u; b.y = I.from[1] + (8.72 - I.from[1]) * u; b.h = I.from[2] + (1.62 - I.from[2]) * u + Math.sin(Math.PI * u) * 0.12;
+    if (u >= 1) { I.goal = true; arena.event({ type: 'goal', team: 0 }, S); S.phase = 'goal'; S.phaseT = 2.8; S.goalTeam = 0; S.lastScorer = { team: 0, name: sh.name, num: sh.num }; b.state = 'loose'; b.vx = b.vy = 0; audio.net(); audio.goal(); }
+  }
+  if (I.goal) { b.x = Math.min(40.7, b.x + 2 * dt); b.h = Math.max(0.14, b.h - 3.2 * dt); }
+  if (t > 1.62) { I.gk.saveT = Math.max(0.05, 0.8 - (t - 1.62) * 0.9); I.gk.dive = -1; I.gk.saveH = 2; I.gk.y = Math.max(9.2, I.gk.y - 2.4 * dt); }
+  // Kamera
+  const X = sh.x - 20, Z = sh.y - 10, Y = sh.h; let c;
+  if (tj < 0) c = { pos: [X + 6.2 - t * 1.5, 0.75, Z + 2.6 - t * 0.5], look: [X, 1.2, Z], fov: 36 };
+  else if (tj < 0.36) { const u = tj / 0.36, a = 0.75 + u * 1.15; c = { pos: [X + Math.cos(a) * 4.4, 0.85 + u * 0.35, Z + Math.sin(a) * 4.4], look: [X + 0.2, 1.25 + Y * 0.9, Z], fov: 31 }; }
+  else if (!I.goal) { const u = Math.min(1, (tj - 0.36) / 0.34), a = 1.9 + u * 0.5; c = { pos: [X + Math.cos(a) * (4.4 + u * 1.2), 1.2 + u * 0.9, Z + Math.sin(a) * (4.4 - u * 1.4)], look: [X + (b.x - 20 - X) * (0.25 + 0.6 * u), 1.25 + Y * 0.8 * (1 - u) + 0.3 * u, Z + (b.y - 10 - Z) * 0.7 * u], fov: 31 + u * 9 }; }
+  else { const a = 1.25 + (t - 1.9) * 0.22; sh.face += (1.25 - sh.face) * Math.min(1, dt * 5); c = { pos: [X + Math.cos(a) * 4.2, 1.3, Z + Math.sin(a) * 4.2], look: [X, 1.34 + Y * 0.6, Z], fov: 30 }; }
+  arena.cine = c;
+  if (I.goal && !I.logoAt && t > 2.5) { I.logoAt = I.real; $('#intro').classList.add('logo'); arena.shake = 0.25; audio.drum(); audio.clap(); setTimeout(() => audio.fanfare(), 120); }
+  if (I.logoAt && I.real - I.logoAt > 2.1) endIntro();
+  return dt;
+}
+function endIntro(quiet) {
+  if (mode !== 'intro' && mode !== 'wait') return;
+  intro = null; arena.cine = null; const e = $('#intro'); e.classList.add('out'); setTimeout(() => e.classList.remove('on'), 460);
+  if (!quiet) { startAttract(); renderHub(); show('hub'); } else mode = 'attract';
+}
+
 function startMatch() {
+  endIntro(true);
   const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
@@ -252,6 +306,8 @@ function crowdBeat(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  if (mode === 'wait') return;
+  if (mode === 'intro') { const ds = introStep(Math.min(dt, 0.05)); if (intro) { arena.update(S, ds, { human: [false, false], me: 0, cam: 'team' }, 0); arena.render(dt); } return; }
   // Bildabstände, die fast genau ein, zwei oder drei Rechenschritte lang sind, zählen als genau so lang.
   // Sonst fällt ab und zu ein Schritt aus oder es laufen zwei auf einmal, und das sieht man als Ruckeln.
   const nf = Math.round(dt / STEP); if (nf >= 1 && nf <= 3 && Math.abs(dt - nf * STEP) < 0.004) dt = nf * STEP;
@@ -323,6 +379,16 @@ function boot(data) {
   arena = new Arena($('#gl')); input = createInput(app);
   layout(); window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 250));
   startAttract(); renderHub(); segs();
+  $('#hub-em').innerHTML = emblem(); $('#intro-em').innerHTML = emblem();
+  // Vorspann: erst wenn die Spielfiguren geladen sind (höchstens drei Sekunden warten). Wer weniger Bewegung eingestellt hat, landet direkt im Menü.
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (calm || /[?&]intro=0/.test(location.search)) $('#intro').classList.remove('on');
+  else {
+    mode = 'wait'; show(null);
+    Promise.race([athleteReady, new Promise(r => setTimeout(r, 3000))]).then(() => setTimeout(beginIntro, 60));
+    $('#intro').addEventListener('pointerdown', () => { audio.start(); endIntro(); });
+    window.addEventListener('keydown', () => endIntro(), { once: true });
+  }
 
   const click = (s, fn) => $(s).addEventListener('click', e => { audio.start(); audio.click(); fn(e); });
   click('#t-play', () => { sel.side = 0; sel.show = null; sel.country = byId(cfg.home).country; renderSelect(); show('select'); });
