@@ -1,0 +1,12 @@
+# Handball Arena
+
+3D-Handballspiel für den Browser: Querformat, mobil, 7 gegen 7 gegen den Computer. Reines HTML und JavaScript ohne Build-Schritt, läuft direkt auf GitHub Pages.
+
+- `index.html` Oberfläche und Styles
+- `js/sim.js` Spiellogik (läuft auch in Node)
+- `js/render.js` 3D-Darstellung mit Three.js
+- `js/teams.js` Vereine und Kader
+- `js/input.js`, `js/audio.js`, `js/main.js` Steuerung, Ton, Ablauf
+- `lib/three.module.min.js` Three.js 0.160 (MIT-Lizenz)
+
+Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen.

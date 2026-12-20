@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Handball Arena</title>
+<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man steuert eine Mannschaft der Bundesliga-Saison 2026/27 mit Stick und drei Tasten gegen den Computer, sieben gegen sieben in einer Halle mit Zuschauern und TV-Kamera. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Fußball- und Basketballspiele.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06080c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Sofia+Sans+Semi+Condensed:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Plan: eine Welt, dunkle Halle. Das Spielfeld ist der Held, die Oberfläche liegt als TV-Grafik darüber:
+   schräg geschnittene Tafeln, Stadionschrift, ein einziges Signalgelb (Ballfarbe) für alles, was man drücken soll. */
+:root{
+  --ink:#06080c; --panel:rgba(12,15,21,.84); --edge:rgba(255,255,255,.14); --text:#f3f5f8; --mute:#97a1b3;
+  --sig:#ffd23a; --hot:#ff4b3a; --home:#14a04f; --away:#f4f4f4;
+  --disp:"Big Shoulders Display","Arial Narrow",Impact,sans-serif; --body:"Sofia Sans Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--ink);color:var(--text);overflow:hidden;overscroll-behavior:none;font-family:var(--body);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{position:fixed;left:0;top:0;transform-origin:0 0;overflow:hidden;touch-action:none;font-size:15px;background:var(--ink)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:.15em solid var(--sig);outline-offset:.15em}
+.skew{transform:skewX(-10deg)} .skew>*{transform:skewX(10deg)}
+
+/* ---------- Anzeige im Spiel ---------- */
+#hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s}
+#app.playing #hud{opacity:1}
+#score{position:absolute;top:.7em;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:.22em;font-family:var(--disp);font-weight:900;font-variant-numeric:tabular-nums}
+#score .t{display:flex;align-items:center;gap:.5em;background:var(--panel);padding:.18em .75em;border-bottom:.2em solid var(--home);backdrop-filter:blur(6px)}
+#score .t.away{border-color:var(--away);flex-direction:row-reverse}
+#score .ab{font-size:1.25em;letter-spacing:.04em}
+#score .n{font-size:1.9em;line-height:1;min-width:1.1em;text-align:center}
+#score .mid{background:var(--sig);color:#111;padding:.1em .7em;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+#score .clock{font-size:1.35em} #score .hz{font-family:var(--body);font-weight:800;font-size:.62em;letter-spacing:.08em}
+#passive{position:absolute;top:6.6em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.8em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
+#passive.on{opacity:1}
+#toast{position:absolute;top:3.5em;left:50%;transform:translate(-50%,-.4em);font-family:var(--disp);font-weight:900;font-size:1.25em;background:rgba(6,8,12,.6);padding:.05em .6em;letter-spacing:.03em;text-transform:uppercase;text-shadow:0 .08em .5em rgba(0,0,0,.9);opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#banner{position:absolute;left:-5%;right:-5%;top:36%;height:4.6em;display:flex;align-items:center;justify-content:center;gap:1.2em;background:linear-gradient(90deg,transparent,var(--bc,#14a04f) 18%,var(--bc,#14a04f) 82%,transparent);transform:skewY(-3deg) scaleX(0);opacity:0;font-family:var(--disp);font-weight:900;color:var(--bt,#fff)}
+#banner.on{animation:ban 2.5s cubic-bezier(.2,.9,.2,1) both}
+@keyframes ban{0%{transform:skewY(-3deg) scaleX(0);opacity:0}10%{transform:skewY(-3deg) scaleX(1);opacity:1}82%{transform:skewY(-3deg) scaleX(1);opacity:1}100%{transform:skewY(-3deg) scaleX(1.1);opacity:0}}
+#banner .tor{font-size:3.9em;font-style:italic;letter-spacing:.02em;line-height:1}
+#banner .who{font-size:1.7em;line-height:1.05;text-transform:uppercase} #banner .who small{display:block;font-family:var(--body);font-weight:800;font-size:.5em;letter-spacing:.1em;opacity:.85}
+#pausebtn{position:absolute;top:.7em;right:.9em;width:2.5em;height:2.5em;background:var(--panel);border:1px solid var(--edge);pointer-events:auto;display:grid;place-items:center}
+#pausebtn i{width:.8em;height:.9em;border-left:.26em solid #fff;border-right:.26em solid #fff}
+
+/* ---------- Steuerung ---------- */
+#pad{position:absolute;inset:0;display:none}
+#app.playing #pad{display:block}
+#stickzone{position:absolute;left:0;top:18%;bottom:0;width:48%}
+#stickbase{position:absolute;width:7.6em;height:7.6em;margin:-3.8em 0 0 -3.8em;border-radius:50%;border:.14em solid rgba(255,255,255,.4);background:rgba(10,12,18,.28);left:16%;top:74%;opacity:.5;transition:opacity .15s;pointer-events:none}
+#stickbase.on{opacity:1}
+#stickknob{position:absolute;left:50%;top:50%;width:3.3em;height:3.3em;margin:-1.65em 0 0 -1.65em;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 .2em .8em rgba(0,0,0,.5)}
+.btn{position:absolute;border-radius:50%;display:grid;place-items:center;text-align:center;font-family:var(--disp);font-weight:900;letter-spacing:.04em;line-height:1;text-transform:uppercase;background:rgba(10,12,18,.4);border:.14em solid rgba(255,255,255,.75);touch-action:none}
+.btn.down{background:rgba(255,255,255,.3);transform:scale(.94)}
+#btn-b{right:1.3em;bottom:1.5em;width:6.2em;height:6.2em;font-size:1.02em;border-color:var(--sig);color:var(--sig);background:conic-gradient(var(--sig) calc(var(--p,0)*1%),rgba(10,12,18,.55) 0)}
+#btn-b span{background:rgba(10,12,18,.78);border-radius:50%;width:84%;height:84%;display:grid;place-items:center}
+#btn-a{right:8.6em;bottom:1.1em;width:5em;height:5em;font-size:.92em}
+#btn-c{right:1.9em;bottom:8.6em;width:4.4em;height:4.4em;font-size:.86em;border-color:#5fd0ff;color:#5fd0ff;background:linear-gradient(to top,rgba(95,208,255,.42) calc(var(--s,100)*1%),rgba(10,12,18,.4) 0)}
+
+/* ---------- Bildschirme ---------- */
+.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+h1,h2,h3,p{margin:0}
+#menu{justify-content:space-between;padding:1.6em 2.2em 1.2em;background:linear-gradient(90deg,rgba(6,8,12,.94) 0,rgba(6,8,12,.72) 38%,rgba(6,8,12,.08) 72%)}
+#menu h1{font-family:var(--disp);font-weight:900;font-style:italic;font-size:4.9em;line-height:.84;letter-spacing:.005em;text-transform:uppercase}
+#menu h1 b{display:block;color:var(--sig)}
+#menu .sub{margin-top:.7em;font-weight:600;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;font-size:.82em}
+.acts{display:flex;flex-direction:column;gap:.5em;align-items:flex-start}
+.go{font-family:var(--disp);font-weight:900;font-size:1.55em;letter-spacing:.04em;text-transform:uppercase;background:var(--sig);color:#111;padding:.32em 1.5em .32em 1em;clip-path:polygon(0 0,100% 0,calc(100% - .7em) 100%,0 100%)}
+.go:active{filter:brightness(.85)}
+.go.ghost{background:rgba(255,255,255,.1);color:var(--text);font-size:1.1em}
+.go.off{background:rgba(255,255,255,.06);color:var(--mute);font-size:1.1em;cursor:default}
+.fine{font-size:.68em;color:var(--mute);max-width:46em;line-height:1.35}
+
+#select,#report,#pause,#howto{background:rgba(6,8,12,.9);backdrop-filter:blur(5px);padding:1em 1.6em;gap:.7em}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:1em}
+.bar h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.9em;text-transform:uppercase;letter-spacing:.02em}
+.x{font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.8em;color:var(--mute);padding:.5em .2em}
+.duel{flex:1;min-height:0;display:grid;grid-template-columns:1fr auto 1fr;gap:.9em;align-items:stretch}
+.vs{align-self:center;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.6em;color:var(--mute)}
+.card{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);border-top:.3em solid var(--kc,#fff)}
+.card .pick{display:flex;align-items:center;gap:.4em;padding:.35em .5em}
+.card .pick button{width:2.3em;height:2.3em;flex:none;background:rgba(255,255,255,.1);font-family:var(--disp);font-weight:900;font-size:1.2em}
+.card .nm{flex:1;min-width:0;text-align:center}
+.card .nm b{display:block;font-family:var(--disp);font-weight:900;font-size:1.3em;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .nm small{font-size:.66em;font-weight:800;letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
+.card .str{display:flex;align-items:center;gap:.5em;padding:0 .7em .35em;font-size:.66em;font-weight:800;letter-spacing:.08em;color:var(--mute);text-transform:uppercase}
+.card .str i{flex:1;height:.34em;background:rgba(255,255,255,.12)} .card .str i b{display:block;height:100%;background:var(--sig)}
+.card ol{list-style:none;margin:0;padding:.1em .7em .4em;overflow-y:auto;touch-action:pan-y;flex:1;min-height:0;font-size:.82em;border-top:1px solid var(--edge);columns:2;column-gap:1em}
+.card li{display:flex;gap:.45em;padding:.13em 0;break-inside:avoid;white-space:nowrap;overflow:hidden}
+.card li span{flex:none;width:2.5em;color:var(--mute);font-weight:800;font-size:.86em} .card li em{flex:none;width:1.5em;font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.opts{display:flex;align-items:center;gap:1.1em;flex-wrap:wrap}
+.seg{display:flex;align-items:center;gap:.5em;font-size:.72em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.seg div{display:flex;background:rgba(255,255,255,.08)}
+.seg button{padding:.5em .8em;font-weight:800;color:var(--text);text-transform:uppercase;letter-spacing:.04em}
+.seg button.on{background:var(--text);color:#111}
+.opts .go{margin-left:auto}
+
+#report{align-items:center;justify-content:center;text-align:center}
+#report .kick{font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:.78em;color:var(--sig)}
+#report .res{display:flex;align-items:center;gap:.7em;font-family:var(--disp);font-weight:900}
+#report .res .nm{font-size:1.5em;text-transform:uppercase;width:9.5em;line-height:1} #report .res .nm:first-child{text-align:right} #report .res .nm:last-child{text-align:left}
+#report .res .sc{font-size:3.6em;line-height:.95;font-variant-numeric:tabular-nums;background:var(--text);color:#111;padding:0 .3em}
+#report table{border-collapse:collapse;font-size:.84em;font-variant-numeric:tabular-nums}
+#report td{padding:.14em .9em;white-space:nowrap} #report td:nth-child(2){color:var(--mute);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.82em} #report td:first-child,#report td:last-child{font-weight:800;width:5.5em} #report td:first-child{text-align:right} #report td:last-child{text-align:left}
+#report .sco{font-size:.74em;color:var(--mute);max-width:44em;line-height:1.35}
+#report .row,#pause .row{display:flex;gap:.6em;justify-content:center;flex-wrap:wrap}
+#pause{align-items:center;justify-content:center;gap:1em}
+#howto{align-items:center;justify-content:center;text-align:center;gap:.9em}
+#howto .grid{display:grid;grid-template-columns:repeat(4,auto);gap:.5em 1.6em;text-align:left;font-size:.86em;align-items:center}
+#howto .grid b{font-family:var(--disp);font-weight:900;font-size:1.15em;text-transform:uppercase;color:var(--sig)} #howto .grid .h{color:var(--mute);font-weight:800;font-size:.76em;letter-spacing:.1em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+
+  <div id="hud">
+    <div id="score">
+      <div class="t home"><span class="ab" id="ab0">SCM</span><span class="n" id="sc0">0</span></div>
+      <div class="mid"><span class="clock" id="clock">00:00</span><span class="hz" id="hz">1. HALBZEIT</span></div>
+      <div class="t away"><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span></div>
+    </div>
+    <div id="passive">ZEITSPIEL DROHT</div>
+    <div id="toast"></div>
+    <div id="banner"><span class="tor">TOR</span><span class="who"><span id="bwho"></span><small id="bsc"></small></span></div>
+    <button id="pausebtn" aria-label="Pause"><i></i></button>
+  </div>
+
+  <div id="pad">
+    <div id="stickzone"></div>
+    <div id="stickbase"><div id="stickknob"></div></div>
+    <button class="btn" id="btn-c"><span>Sprint</span></button>
+    <button class="btn" id="btn-a"><span id="la">Pass</span></button>
+    <button class="btn" id="btn-b"><span id="lb">Wurf</span></button>
+  </div>
+
+  <section class="screen on" id="menu">
+    <claude-share style="position:absolute;top:1em;right:1.2em;--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share>
+    <div>
+      <h1>Handball<b>Arena</b></h1>
+      <p class="sub">Saison 2026/27 · 8 Vereine · 7 gegen 7 in 3D</p>
+    </div>
+    <div class="acts">
+      <button class="go" id="m-play">Schnelles Spiel</button>
+      <button class="go ghost" id="m-how">Steuerung</button>
+      <button class="go ghost" id="m-full">Vollbild</button>
+      <span class="go off">Online-Duell · folgt als Nächstes</span>
+    </div>
+    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Keine Logos, keine Fotos.</p>
+  </section>
+
+  <section class="screen" id="select">
+    <div class="bar"><h2>Spiel ansetzen</h2><button class="x" id="s-back">Zurück</button></div>
+    <div class="duel">
+      <div class="card" id="c0">
+        <div class="pick"><button data-d="-1" aria-label="Vorheriger Verein">‹</button><div class="nm"><small>Du · Heim</small><b></b></div><button data-d="1" aria-label="Nächster Verein">›</button></div>
+        <div class="str">Stärke <i><b></b></i> <span></span></div><ol></ol>
+      </div>
+      <div class="vs">VS</div>
+      <div class="card" id="c1">
+        <div class="pick"><button data-d="-1" aria-label="Vorheriger Verein">‹</button><div class="nm"><small>Computer · Gast</small><b></b></div><button data-d="1" aria-label="Nächster Verein">›</button></div>
+        <div class="str">Stärke <i><b></b></i> <span></span></div><ol></ol>
+      </div>
+    </div>
+    <div class="opts">
+      <div class="seg">Gegner <div id="o-diff"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
+      <div class="seg">Halbzeit <div id="o-len"><button data-v="90">1:30</button><button data-v="150">2:30</button><button data-v="240">4:00</button></div></div>
+      <button class="go" id="s-go">Anwurf</button>
+    </div>
+  </section>
+
+  <section class="screen" id="howto">
+    <h2 style="font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.9em;text-transform:uppercase">Steuerung</h2>
+    <div class="grid">
+      <span class="h">Taste</span><span class="h">Im Angriff</span><span class="h">In der Abwehr</span><span class="h">Tastatur</span>
+      <b>Stick links</b><span>Laufen, Pass und Wurf zielen</span><span>Laufen</span><span>Pfeile oder WASD</span>
+      <b>Pass</b><span>Pass zum markierten Mitspieler</span><span>Spieler wechseln</span><span>J oder Leertaste</span>
+      <b>Wurf</b><span>Halten lädt die Kraft, Loslassen wirft. Aus dem Lauf wird es ein Sprungwurf.</span><span>Zugriff am Ballführer, beim Wurf ein Block</span><span>K</span>
+      <b>Sprint</b><span>Kurz schneller, kostet Ausdauer</span><span>Kurz schneller</span><span>L oder Umschalt</span>
+    </div>
+    <p class="fine">Beim Wurf den Stick nach oben oder unten drücken, um die Torecke zu wählen. Nach 30 Sekunden ohne Wurf pfeift der Schiedsrichter Zeitspiel.</p>
+    <button class="go" id="h-ok">Verstanden</button>
+  </section>
+
+  <section class="screen" id="pause">
+    <h2 style="font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.4em;text-transform:uppercase">Pause</h2>
+    <div class="row"><button class="go" id="p-go">Weiter</button><button class="go ghost" id="p-snd">Ton an</button><button class="go ghost" id="p-how">Steuerung</button><button class="go ghost" id="p-quit">Zum Menü</button></div>
+  </section>
+
+  <section class="screen" id="report">
+    <p class="kick" id="r-kick">Halbzeit</p>
+    <div class="res"><span class="nm" id="r-n0"></span><span class="sc" id="r-sc">0:0</span><span class="nm" id="r-n1"></span></div>
+    <table id="r-tab"></table>
+    <p class="sco" id="r-sco"></p>
+    <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
+  </section>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
