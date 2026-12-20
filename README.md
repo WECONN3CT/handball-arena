@@ -10,3 +10,8 @@
 - `lib/three.module.min.js` Three.js 0.160 (MIT-Lizenz)
 
 Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen.
+
+## Fremdes Material
+
+Spielerfigur (Körper, Frisuren, Hauttextur): "Universal Base Characters" von Quaternius (quaternius.com), Lizenz CC0 1.0. Für das Spiel verkleinert mit `tools/convert.py`. Lizenztext: `models/LIZENZ-Quaternius.txt`.
+Trikots, Schuhe, Ball, Halle und alle Bewegungen sind selbst gebaut.

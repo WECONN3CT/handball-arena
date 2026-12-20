@@ -53,7 +53,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0
+        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0, fkind: 'step', fkx: 0, fky: 0, burst: 0, clamp: 0, clampT: 0, clinch: 0
       });
     }
   }
@@ -71,7 +71,7 @@ export function kickoff(S, t) {
     if (p.gk) { p.x = ownGX(p.team) + f * 1.2; p.y = GC; }
     else { p.x = 20 - f * (k ? KD : OD)[p.role]; p.y = (k ? KY : OY)[p.role]; }
     p.vx = p.vy = 0; p.face = p.team === 0 ? 0 : Math.PI; p.h = 0; p.jumpT = 0; p.shot = null; p.charge = 0; p.charging = false;
-    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0;
+    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0; p.burst = 0; p.clamp = 0; p.clampT = 0; p.clinch = 0;
   }
   const b = S.ball; b.state = 'held'; b.holder = t * 7 + 2; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9]; S.seven = null;
@@ -186,7 +186,7 @@ function holdBall(S) {
 }
 
 function looseBall(S, x, y, vx, vy, lastTeam) {
-  const b = S.ball; b.state = 'loose'; b.holder = -1; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.looseT = 0; b.lastTeam = lastTeam; b.shot = null; b.sw = [false, false];
+  const b = S.ball; b.state = 'loose'; b.holder = -1; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.looseT = 0; b.lastTeam = lastTeam; b.shot = null; b.sw = [false, false]; b.lockT = 0;
 }
 
 function doPass(S, p, m) {
@@ -284,10 +284,14 @@ function tryTackle(S, d, c, run, auto) {
   if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1) * (auto ? 0.5 : 1);
   else ch = S.tp[d.team].tackle * (c.open ? 1.6 : c.drib ? 1 : 0.6);
   if (Math.random() < ch) {
-    c.stun = 0.45; c.charge = 0; c.charging = false;
+    const clean = c.open; c.stun = 0.6; c.charge = 0; c.charging = false; c.drib = false; c.open = false; c.clamp = 0;
     S.stats.steals[d.team]++;
-    giveBall(S, d);
-    ev(S, 'steal', { id: d.id, team: d.team, clean: c.open });
+    // Der Ball wird mit der offenen Hand herausgespielt: er springt seitlich nach vorn weg und ist frei. Der Ballführer selbst kommt einen Moment nicht heran.
+    const b = S.ball, ux = c.x - d.x, uy = c.y - d.y, ul = hyp(ux, uy) || 1, sd = ((b.x - c.x) * -uy + (b.y - c.y) * ux) >= 0 ? 1 : -1, f = fwd(d.team);
+    let kx = -uy / ul * sd * 0.75 + f * 0.65, ky = ux / ul * sd * 0.75; const kl = hyp(kx, ky) || 1, sp = rnd(4.6, 5.8);
+    if ((b.y < 2.2 && ky < 0) || (b.y > W - 2.2 && ky > 0)) ky = -ky;
+    looseBall(S, b.x, b.y, kx / kl * sp, ky / kl * sp, d.team); b.lockT = 0.5; b.lockTeam = c.team;
+    ev(S, 'steal', { id: d.id, team: d.team, clean, knock: true });
   } else if (!front && (humanCtrl ? run : true) && cdist(c.x, c.y, gx) < 9.5 && !blockerAhead(S, c) && Math.random() < (humanCtrl ? 0.6 : 0.3)) {
     // Foul: von hinten in einen frei durchgebrochenen Spieler. Das gibt Siebenmeter. Sauberes Herausspielen von vorn bleibt immer straffrei.
     ev(S, 'foul', { id: d.id, team: d.team });
@@ -319,17 +323,26 @@ function feint(S, p, mx, my) {
   let fx = gx - p.x, fy = GC - p.y; const d = hyp(fx, fy) || 1; fx /= d; fy /= d;
   const lx = -fy, ly = fx;
   let side = Math.sign(mx * lx + my * ly); if (!side) side = Math.random() < 0.5 ? -1 : 1;
-  p.feintT = S.t; p.feint = 0.3; p.fvx = (lx * side * 0.85 + fx * 0.55) * 8.2; p.fvy = (ly * side * 0.85 + fy * 0.55) * 8.2; p.cool = 0.9; p.fside = side;
+  // Finte in zwei Teilen: erst ein kurzer Täuschschritt zur falschen Seite, dann der Antritt zur richtigen.
+  // Steht der Gegner direkt davor, wird daraus ein Überzieher: der Ball geht mit gestrecktem Arm über den Abwehrspieler hinweg.
+  let near = 9;
+  for (const o of S.players) { if (o.team === t || o.gk) continue; const rx = o.x - p.x, ry = o.y - p.y; if (rx * fx + ry * fy > 0) near = Math.min(near, hyp(rx, ry)); }
+  p.fkind = near < 1.75 ? 'over' : 'step';
+  p.feintT = S.t; p.feint = 0.38; p.fvx = (lx * side * 0.85 + fx * 0.55) * 8.8; p.fvy = (ly * side * 0.85 + fy * 0.55) * 8.8;
+  p.fkx = (-lx * side * 0.95 + fx * 0.2) * 2.6; p.fky = (-ly * side * 0.95 + fy * 0.2) * 2.6; p.cool = 0.9; p.fside = side;
+  p.protect = Math.max(p.protect, 0.42); p.burst = 1.1; p.clamp = 0; p.clampT = 0;
+  const humanAtk = S.human[t] && S.ctrl[t] === p.id;
   for (const o of S.players) {
     if (o.team === t || o.gk || o.stun > 0) continue;
     const rx = o.x - p.x, ry = o.y - p.y;
-    if (hyp(rx, ry) > 2.4 || rx * fx + ry * fy < 0) continue;
+    if (hyp(rx, ry) > 2.8 || rx * fx + ry * fy < 0) continue;
     let fooled;
     if (S.human[o.team] && S.ctrl[o.team] === o.id) { const mv = o.vx * lx + o.vy * ly; fooled = !(Math.sign(mv) === side && Math.abs(mv) > 1.5); }
-    else fooled = Math.random() < (S.human[t] ? 0.62 - S.tp[o.team].tackle : 0.5);
-    if (fooled) { o.stun = 0.55; o.vx = -lx * side * 3; o.vy = -ly * side * 3; ev(S, 'fooled', { id: o.id }); }
+    else fooled = Math.random() < (humanAtk ? 0.86 - S.tp[o.team].tackle * 1.2 : 0.5);
+    // der Getäuschte macht den Schritt zur falschen Seite mit und braucht einen Moment, bis er wieder steht
+    if (fooled) { o.stun = humanAtk ? 0.8 : 0.55; o.vx = -lx * side * 4.2; o.vy = -ly * side * 4.2; o.clinch = 0; ev(S, 'fooled', { id: o.id, by: p.id, team: t, kind: p.fkind }); }
   }
-  ev(S, 'feint', { id: p.id, team: t });
+  ev(S, 'feint', { id: p.id, team: t, kind: p.fkind });
 }
 
 function restart(S, kind, team, x, y) {
@@ -407,6 +420,12 @@ function human(S, t, I, dt) {
       // Zugriff gehalten: der Spieler deckt den Ballführer von selbst, immer zwischen Ball und Tor. Der Stick lenkt mit.
       const gx = ownGX(t), dx = gx - holder.x, dy = GC - holder.y, d = hyp(dx, dy) || 1;
       moveTo(p, holder.x + dx / d * 1.15 + holder.vx * 0.12 + I.mx * 0.8, holder.y + dy / d * 1.15 + holder.vy * 0.12 + I.my * 0.8, 6.3 * S.tp[t].spd, dt, 16);
+      // Zumachen: steht der Abwehrspieler dabei eng und torseitig am Mann, nimmt er ihn mit dem Körper auf. Der Ballführer kommt kaum noch voran.
+      const dc = hyp(holder.x - p.x, holder.y - p.y), front = hyp(p.x - gx, p.y - GC) < hyp(holder.x - gx, holder.y - GC);
+      if (dc < 1.4 && front && holder.jumpT <= 0 && holder.feint <= 0 && holder.protect <= 0 && S.phase === 'play') {
+        if (holder.clamp <= 0) ev(S, 'clamp', { id: p.id, team: t });
+        holder.clamp = 0.22; p.clinch = 0.22;
+      }
     } else if (b.state === 'pass' && b.target === p.id && m < 0.25) {
       // Pass unterwegs und Stick losgelassen: der Empfänger läuft dem Ball entgegen
       moveTo(p, b.tx, b.ty, 6.2 * S.tp[t].spd, dt, 14);
@@ -415,6 +434,7 @@ function human(S, t, I, dt) {
       const sl = defendSlot(S, p); moveTo(p, sl.x, sl.y, 4.8, dt);
     } else {
       let spd = (p.gk ? 3.4 : holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
+      if (holder === p) spd *= (p.burst > 0 ? 1.2 : 1) * (p.clamp > 0 ? 0.55 : 1);
       if (p.lunge > 0) spd *= 1.5;
       const tx = I.mx * spd, ty = I.my * spd;
       // Anlaufen zügig, Abstoppen und Umdrehen noch zügiger
@@ -499,9 +519,11 @@ function aiCarrier(S, p, dt) {
     if (p.cool <= 0 && p.protect <= 0.25 && Math.random() < tp.dodge) { feint(S, p, 0, 0); return; }
     if (Math.random() < tp.dodge) p.think = 0;
   }
+  const held = p.clamp > 0 && p.clampT > 0.25 + tp.think * 0.5;
+  if (held && p.cool <= 0 && Math.random() < tp.dodge * dt * 6) { feint(S, p, 0, 0); return; }
   if (p.think <= 0 && p.protect <= 0.25) {
     p.think = tp.think * rnd(0.7, 1.3);
-    const q = shotQuality(S, p), late = S.shotClock > 20;
+    const q = shotQuality(S, p) * (p.clamp > 0 ? 0.6 : 1), late = S.shotClock > 20;
     const thr = tp.shotThr + Math.max(0, 9 - S.shotClock) * 0.07;
     if (dG < 10.6 && (q > thr || (late && q > 0.25) || S.shotClock > 26)) { cpuShoot(S, p); return; }
     let best = null, bs = -1e9;
@@ -515,14 +537,14 @@ function aiCarrier(S, p, dt) {
       else s = open * 0.5 + clamp((13 - dm) / 13, 0, 1) * 0.45 + rnd(0, 0.25) - (m.id === p.lastFrom ? 0.2 : 0);
       if (s > bs) { bs = s; best = m; }
     }
-    const own = dG > 15 ? 0 : (clamp(press, 0, 3) / 3) * 0.5 + clamp((13 - dG) / 13, 0, 1) * 0.45 - (S.t - p.gotT > 2.0 ? 0.4 : 0);
+    const own = held ? -1 : dG > 15 ? 0 : (clamp(press, 0, 3) / 3) * 0.5 + clamp((13 - dG) / 13, 0, 1) * 0.45 - (S.t - p.gotT > 2.0 ? 0.4 : 0);
     if (best && bs > own + 0.1) { doPass(S, p, best); return; }
     if (press < 1.7 && dG < 12 && p.cool <= 0 && Math.random() < 0.3) { feint(S, p, 0, 0); return; }
     p.drive = rnd(-2.6, 2.6);
   }
   const ty = clamp(p.y * 0.6 + GC * 0.4 + p.drive, 1.5, 18.5);
   const tx = gx - f * (creaseDepth(ty) + 0.75);
-  moveTo(p, tx, ty, 5.3 * tp.spd * (p.bump > 0 ? 0.4 : 1), dt);
+  moveTo(p, tx, ty, 5.3 * tp.spd * (p.bump > 0 ? 0.4 : 1) * (p.clamp > 0 ? 0.45 : 1) * (p.burst > 0 ? 1.12 : 1), dt);
 }
 
 function aiField(S, p, dt) {
@@ -614,7 +636,8 @@ function physics(S, dt) {
   const P = S.players, b = S.ball;
   for (const p of P) {
     p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt; p.prone -= dt; p.swipe -= dt; p.push -= dt;
-    if (p.feint > 0) { p.feint -= dt; p.vx = p.fvx; p.vy = p.fvy; if (p.feint <= 0) { p.vx *= 0.4; p.vy *= 0.4; } }
+    p.burst -= dt; p.clinch -= dt; if (p.clamp > 0) { p.clamp -= dt; p.clampT += dt; } else p.clampT = 0;
+    if (p.feint > 0) { p.feint -= dt; const fake = p.feint > 0.27; p.vx = fake ? p.fkx : p.fvx; p.vy = fake ? p.fky : p.fvy; if (p.feint <= 0) { p.vx *= 0.55; p.vy *= 0.55; } }
     if (p.jumpT > 0) {
       p.jumpT -= dt; p.x += p.jvx * dt; p.y += p.jvy * dt; p.vx = p.jvx; p.vy = p.jvy;
       p.h = Math.sin(Math.PI * clamp(1 - p.jumpT / p.jumpDur, 0, 1)) * 0.62;
@@ -732,6 +755,7 @@ function ballUpdate(S, dt) {
     let best = null, bd = 1e9;
     for (const p of P) {
       if (p.stun > 0 || p.jumpT > 0) continue;
+      if (b.lockT > b.looseT && p.team === b.lockTeam) continue;
       const d = hyp(p.x - b.x, p.y - b.y);
       if (d > (p.gk ? 1.15 : 0.9)) continue;
       if (p.gk && cdist(b.x, b.y, ownGX(p.team)) > 6.6) continue;

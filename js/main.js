@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=15';
-import { Arena } from './render.js?v=15';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=15';
-import { createInput } from './input.js?v=15';
-import { audio } from './audio.js?v=15';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=16';
+import { Arena } from './render.js?v=16';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=16';
+import { createInput } from './input.js?v=16';
+import { audio } from './audio.js?v=16';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -20,6 +20,7 @@ let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc =
 const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
 // Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
 let timeScale = 1, slowEnd = 0, rec = [], rpWait = null, rp = null, hintN = 0;
+let clampAt = 0;
 const snap = S => ({ t: S.t, phase: S.phase, poss: S.poss, goalTeam: S.goalTeam, ctrl: S.ctrl.slice(), lastScorer: S.lastScorer,
   players: S.players.map(p => Object.assign({}, p, { shot: p.shot ? Object.assign({}, p.shot) : null })),
   ball: Object.assign({}, S.ball, { shot: S.ball.shot ? Object.assign({}, S.ball.shot) : null }) });
@@ -210,7 +211,8 @@ function onEvent(e) {
     case 'feint': audio.feint(); break;
     case 'lunge': audio.feint(); break;
     case 'bump': audio.catch(); if (e.team === view.me) toast('Gestoppt!', 700); break;
-    case 'fooled': toast('Ausgetanzt!', 800); break;
+    case 'fooled': toast(e.team === view.me ? (e.kind === 'over' ? 'Überzieher!' : 'Ausgetanzt!') : 'Ausgespielt', 800); break;
+    case 'clamp': if (e.team === view.me && performance.now() - clampAt > 4000) { clampAt = performance.now(); audio.catch(); toast('Zugemacht!', 700); } break;
     case 'timing': if (e.team === view.me) timing(e); break;
     case 'shot': audio.shot(); audio.ooh();
       // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
