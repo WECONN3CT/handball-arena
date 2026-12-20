@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=19';
-import { Arena, athleteReady } from './render.js?v=19';
-import { emblem } from './logo.js?v=19';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=19';
-import { createInput } from './input.js?v=19';
-import { audio } from './audio.js?v=19';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=20';
+import { Arena, athleteReady } from './render.js?v=20';
+import { emblem } from './logo.js?v=20';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=20';
+import { createInput } from './input.js?v=20';
+import { audio } from './audio.js?v=20';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -21,7 +21,7 @@ let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc =
 const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
 // Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
 let timeScale = 1, slowEnd = 0, rec = [], rpWait = null, rp = null, hintN = 0;
-let clampAt = 0;
+let clampAt = 0, endScene = null;
 const snap = S => ({ t: S.t, phase: S.phase, poss: S.poss, goalTeam: S.goalTeam, ctrl: S.ctrl.slice(), lastScorer: S.lastScorer,
   players: S.players.map(p => Object.assign({}, p, { shot: p.shot ? Object.assign({}, p.shot) : null })),
   ball: Object.assign({}, S.ball, { shot: S.ball.shot ? Object.assign({}, S.ball.shot) : null }) });
@@ -113,6 +113,7 @@ function renderSheet(t) {
 }
 
 function startAttract() {
+  endScene = null; if (arena) arena.cine = null;
   const a = TEAMS[(Math.random() * TEAMS.length) | 0]; let b = a; while (b === a) b = TEAMS[(Math.random() * TEAMS.length) | 0];
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [false, false], diff: 'mittel', halfLen: 120 });
@@ -173,14 +174,14 @@ function endIntro(quiet) {
 }
 
 function startMatch() {
-  endIntro(true);
+  endIntro(true); endScene = null; arena.cine = null;
   const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
   view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
   // Einlauf: Kamerafahrt aus der Totalen, dazu die Paarung als Einblendung
-  arena.intro = 2.8; S.phaseT = 3.0;
+  arena.intro = 3.8; S.phaseT = 4.0;
   { const v = $('#vs'); $('#vs-a').textContent = a.name; $('#vs-b').textContent = b.name; v.classList.remove('on'); void v.offsetWidth; v.classList.add('on'); }
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
   $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr; $('#cr0').innerHTML = crest(a, 22); $('#cr1').innerHTML = crest(b, 22);
@@ -342,11 +343,26 @@ function frame(now) {
         }
       }
       if (mode === 'attract') { if (S.phase === 'half') nextHalf(S); else if (S.phase === 'end') { startAttract(); break; } }
-      else if (S.phase === 'half' || S.phase === 'end') { rpWait = null; setTimeout(() => report(S.phase === 'end'), 900); paused = true; input.state.enabled = false; break; }
+      else if (S.phase === 'half' || S.phase === 'end') {
+        // Halbzeit und Abpfiff: kurze Szene, die Kamera geht nah an den besten Werfer des führenden Teams, dann kommt der Bericht
+        rpWait = null; paused = true; input.state.enabled = false;
+        const lead = S.score[0] === S.score[1] ? view.me : S.score[0] > S.score[1] ? 0 : 1, cnt = {};
+        for (const s of S.scorers) if (s.team === lead) cnt[s.num] = (cnt[s.num] || 0) + 1;
+        const cand = S.players.filter(p => p.team === lead && !p.gk && !(p.out > 0)).sort((x, y) => (cnt[y.num] || 0) - (cnt[x.num] || 0));
+        for (const q of S.players) { q.vx = q.vy = 0; q.sprint = false; q.drib = false; }
+        S.hero = cand[0].id; endScene = { t: 0, p: cand[0], end: S.phase === 'end' }; if (S.phase === 'end') audio.swell(0.6, 2.4);
+        break;
+      }
     }
     if (acc > STEP * 5) acc = 0;
   }
-  if (S) arena.update(S, paused ? 0 : dt, view, paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
+  if (endScene) {
+    const e = endScene, p = e.p; e.t += dt;
+    const a = p.face + 0.7 + e.t * 0.35, px = p.x - 20, pz = p.y - 10;
+    arena.cine = { pos: [Math.max(-21.5, Math.min(21.5, px + Math.cos(a) * 4.4)), 1.5, Math.max(-10.6, Math.min(10.6, pz + Math.sin(a) * 4.4))], look: [px, 1.32, pz], fov: 31 };
+    if (e.t > (e.end ? 2.8 : 1.8)) { endScene = null; arena.cine = null; report(e.end); }
+  }
+  if (S) arena.update(S, paused && !endScene ? 0 : dt, view, paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
   arena.render(dt);
   if (mode === 'match' && S) hud(now);
 }

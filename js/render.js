@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=19';
-import { SIL, SIL_W } from './logo.js?v=19';
+import { L, W, GY0, GY1, GC } from './sim.js?v=20';
+import { SIL, SIL_W } from './logo.js?v=20';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -332,9 +332,13 @@ class Figure {
     if (p.prone > 0) mix(POSE.prone, clamp(p.prone / 0.22, 0, 1));
     if (this.land > 0) { const d = this.land / 0.22; T.hipY -= 0.14 * d; T.lkn += 0.75 * d; T.rkn += 0.75 * d; T.lhx -= 0.42 * d; T.rhx -= 0.42 * d; T.lean += 0.16 * d; }
     if (p.stun > 0 && p.prone <= 0 && !(p.push > 0)) { mix(POSE.stun, 1); if (!held) T.roll = clamp(vs * 1.2, -0.35, 0.35); }
-    if (S.phase === 'goal' && S.goalTeam !== p.team) mix(POSE.sad, p.gk ? 1 : 0.8);
-    if (S.phase === 'goal' && S.goalTeam === p.team && !p.gk) {
-      const sc = S.lastScorer && S.lastScorer.num === p.num, j = Math.abs(Math.sin(time * 7 + p.id));
+    // Halbzeit und Abpfiff: das führende Team freut sich, das andere lässt den Kopf hängen
+    const over = S.phase === 'end' || S.phase === 'half', lead = over ? (S.score[0] === S.score[1] ? -1 : S.score[0] > S.score[1] ? 0 : 1) : -1;
+    const happy = (S.phase === 'goal' && S.goalTeam === p.team) || (over && lead === p.team && S.phase === 'end'), down = (S.phase === 'goal' && S.goalTeam !== p.team) || (S.phase === 'end' && lead >= 0 && lead !== p.team);
+    if (down) mix(POSE.sad, p.gk ? 1 : 0.8);
+    if (over && !happy && !down && !benched) { T.lsz = 0.35; T.rsz = -0.35; T.lel = -0.5; T.rel = -0.5; }
+    if (happy && (!p.gk || over)) {
+      const sc = S.phase === 'goal' ? S.lastScorer && S.lastScorer.num === p.num : p.id === S.hero, j = Math.abs(Math.sin(time * 7 + p.id));
       if (sc) { mix(POSE.fist, 1); T.rel = -1.2 + Math.sin(time * 14) * 0.5; T.hipY = j * 0.13; }
       else if (p.id % 2) { mix(POSE.clap, 1); const c2 = Math.sin(time * 16 + p.id); T.lsz = -0.25 + 0.3 * c2; T.rsz = 0.25 - 0.3 * c2; T.hipY = 0; }
       else { mix(POSE.cheer, 1); T.hipY = j * 0.13; }
@@ -392,7 +396,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=19')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=20')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -971,9 +975,13 @@ export class Arena {
       if (this.intro > 0) {
         // Einlauf: die Kamera kommt aus der Totalen unter dem Hallendach herunter auf die Spielposition
         this.intro = Math.max(0, this.intro - dt);
-        const u = ease(1 - this.intro / 2.8), P = this._v.copy(this.cam.position);
-        this.cam.position.set(lerp(-f * 6, P.x, u), lerp(24, P.y, u), lerp(26, P.z, u));
-        this.cam.lookAt(lerp(0, this.camX + f * ahead, u), lerp(0, 0.9, u), lerp(0, this.camZ * 0.7, u));
+        // erst nah um den Spieler am Anwurf herum, dann hebt die Kamera ab und fährt in die Spielposition
+        const tt = 3.8 - this.intro, hp = b.state === 'held' ? S.players[b.holder] : null, hx = hp ? X(hp.x) : 0, hz = hp ? Z(hp.y) : 0;
+        const a = (f > 0 ? 0 : Math.PI) + 0.9 - Math.min(tt, 1.7) * 0.42, cx = hx + Math.cos(a) * 3.9, cz = hz + Math.sin(a) * 3.9, cy = 1.25 + Math.min(tt, 1.7) * 0.2;
+        const u = ease(clamp((tt - 1.5) / 2.3, 0, 1)), P = this._v.copy(this.cam.position);
+        this.cam.position.set(lerp(cx, P.x, u), lerp(cy, P.y, u) + Math.sin(Math.PI * u) * 2.2, lerp(cz, P.z, u));
+        this.cam.lookAt(lerp(hx, this.camX + f * ahead, u), lerp(1.3, 0.9, u), lerp(hz, this.camZ * 0.7, u));
+        this.cam.fov = lerp(33, this.cam.fov, u); this.cam.updateProjectionMatrix();
       }
       fade = e;
     } else {

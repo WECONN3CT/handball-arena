@@ -12,7 +12,8 @@ export const COUNTRIES = [
   { id: 'es', name: 'Spanien', flag: ['#aa151b', '#f1bf00', '#aa151b'], dir: 'h', league: 'Liga ASOBAL · Auswahl' },
   { id: 'hu', name: 'Ungarn', flag: ['#ce2939', '#fff', '#477050'], dir: 'h', league: 'NB I · Auswahl' },
   { id: 'pl', name: 'Polen', css: 'linear-gradient(to bottom,#fff 50%,#dc143c 50%)', flag: ['#fff', '#fff', '#dc143c'], dir: 'h', league: 'Superliga · Auswahl' },
-  { id: 'pt', name: 'Portugal', css: 'linear-gradient(to right,#060 40%,#f00 40%)', flag: ['#006600', '#ff0000', '#ff0000'], dir: 'v', league: 'Andebol 1 · Auswahl' }
+  { id: 'pt', name: 'Portugal', css: 'linear-gradient(to right,#060 40%,#f00 40%)', flag: ['#006600', '#ff0000', '#ff0000'], dir: 'v', league: 'Andebol 1 · Auswahl' },
+  { id: 'nat', name: 'Nationalteam', flag: ['#111', '#d00', '#fc0'], dir: 'h', league: 'Deutschland · WM-Aufgebot 2027' }
 ];
 
 // Bekannte Spieler mit eigenem Schätzwert, alle anderen werden aus der Teamstärke abgeleitet
@@ -51,6 +52,9 @@ const T = (id, country, name, abbr, rating, main, trim, num, start, bench) => {
 };
 
 export const TEAMS = [
+  // Nationalteam Deutschland: Aufgebot für die WM 2027 (Nominierung vom 14.12.2026). Rückennummern aus der offiziellen Kaderliste der EHF zur EM 2026;
+  // Niklas Theiß steht dort nicht und fehlt deshalb hier. Ob bei der WM dieselben Nummern getragen werden, ist nicht belegt.
+  T('ger', 'nat', 'Deutschland', 'GER', 90, '#f4f4f4', '#141414', '#141414', '36 Lukas Mertens;18 Julian Köster;15 Juri Knorr;23 Renars Uscins;17 Lukas Zerbe;4 Johannes Golla;33 Andreas Wolff', '1 David Späth;71 Marko Grgic;3 Nils Lichtlein;32 Franz Semper;2 Tim Freihöfer;14 Mathis Häseler;80 Jannik Kohlbacher;54 Justus Fischer;5 Miro Schluroff;13 Matthes Langhoff;30 Tom Kiesler;12 Lasse Ludwig'),
   T('scm', 'de', 'SC Magdeburg', 'SCM', 92, '#14a04f', '#d5202a', '#ffffff', '22 Lukas Mertens;7 Felix Claar;10 Gisli Kristjánsson;14 Ómar Ingi Magnússon;11 Daniel Pettersson;23 Magnus Saugstrup Jensen|Saugstrup;1 Dominik Kuzmanović', '12 Matej Mandić;19 Elvar Örn Jónsson;21 Albin Lagergren;20 Philipp Weber;15 Antonio Serradilla;6 Matthias Musche;54 Oscar Bergendahl'),
   T('fbe', 'de', 'Füchse Berlin', 'FBE', 90, '#0c5c3a', '#ffffff', '#ffffff', '20 Tim Freihöfer;25 Matthes Langhoff;15 Tobias Grøndahl;19 Mathias Gidsel;34 Hákun av Teigum|av Teigum;93 Mijajlo Marsenić;1 Lasse Ludwig', '12 Andreas Palicka;17 Nils Lichtlein;3 Fabian Wiede;9 Frederik Simak;14 Aitor Arino;6 Leo Prantner;5 Max Darj'),
   T('sgf', 'de', 'SG Flensburg-Handewitt', 'SGF', 89, '#12327a', '#e02a2a', '#ffffff', '31 Emil Jakobsen;2 Simon Pytlick;64 Lasse Møller;5 Niclas Kirkeløkke;63 Domen Novak;43 Blaž Blagotinšek;1 Benjamin Burić', '30 Simon Möller;17 Marko Grgic;44 Aymeric Minne;23 Kent Robin Tønnesen;27 Aksel Horgen;14 Emil Siersbaek Bergholt|Bergholt;41 Arnar Freyr Arnarsson'),
