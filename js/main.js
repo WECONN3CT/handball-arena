@@ -1,11 +1,12 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=25';
-import { Arena, athleteReady } from './render.js?v=25';
-import { emblem } from './logo.js?v=25';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=25';
-import { createInput } from './input.js?v=25';
-import { audio } from './audio.js?v=25';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=25';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=26';
+import { Arena, athleteReady } from './render.js?v=26';
+import { emblem } from './logo.js?v=26';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=26';
+import { createInput } from './input.js?v=26';
+import { audio } from './audio.js?v=26';
+import * as K from './career.js?v=26';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=26';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -48,7 +49,7 @@ function layout() {
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs', 'online'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs', 'online', 'career', 'carnew'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
 let howBack = 'hub';
 
@@ -63,6 +64,7 @@ function renderHub() {
   const a = byId(cfg.home), b = byId(cfg.away);
   $('#hub-c0').innerHTML = crest(a, 44); $('#hub-c1').innerHTML = crest(b, 44);
   $('#hub-mu').textContent = a.name + ' · ' + b.name;
+  $('#t-car-k').textContent = car ? car.name + ' · ' + byId(car.team).abbr + ' · Stärke ' + Math.floor(car.ovr) : 'Dein eigener Spieler · nahe Kamera';
 }
 
 function flagCss(c) {
@@ -156,7 +158,7 @@ function renderSubs() {
 
 
 function startAttract() {
-  endScene = null; if (arena) arena.cine = null;
+  endScene = null; if (arena) arena.cine = null; view.pro = -1;
   const a = TEAMS[(Math.random() * TEAMS.length) | 0]; let b = a; while (b === a) b = TEAMS[(Math.random() * TEAMS.length) | 0];
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [false, false], diff: 'mittel', halfLen: 120 });
@@ -343,14 +345,86 @@ function netResult() {
   profile[k]++; if (f) f[k] = (f[k] || 0) + 1; saveProfile();
 }
 
+// ---------------------------------------------------------------- Karriere: ein eigener Spieler, Saison, Entwicklung, Vereinswechsel
+let car = null, cctx = null, proSt = null;   // cctx ist gesetzt, solange ein Karrierespiel läuft; proSt zählt die eigenen Aktionen
+try { car = JSON.parse(localStorage.getItem('harz-career') || 'null'); } catch (e) {}
+if (car && !K.valid(car, TEAMS)) car = null;
+const saveCar = () => { try { if (car) localStorage.setItem('harz-career', JSON.stringify(car)); else localStorage.removeItem('harz-career'); } catch (e) {} };
+const POSNAME = ['Linksaußen', 'Rückraum links', 'Rückraum Mitte', 'Rückraum rechts', 'Rechtsaußen', 'Kreisläufer'];
+const cn = { role: 2, team: '' };
+function renderCarNew() {
+  const clubsEl = $('#cn-clubs'), pos = $('#cn-pos'), list = K.startClubs(TEAMS); if (!cn.team) cn.team = list[0].id;
+  pos.textContent = ''; POS.slice(0, 6).forEach((p, i) => { const b = el('button', i === cn.role ? 'on' : '', p); b.addEventListener('click', () => { audio.click(); cn.role = i; renderCarNew(); }); pos.append(b); });
+  $('#cn-posname').textContent = POSNAME[cn.role];
+  clubsEl.textContent = '';
+  for (const t of list) { const b = el('button', t.id === cn.team ? 'on' : ''), x = el('span'); x.innerHTML = crest(t, 22); b.append(x, el('b', '', t.name), el('em', '', t.rating)); b.addEventListener('click', () => { audio.click(); cn.team = t.id; renderCarNew(); }); clubsEl.append(b); }
+}
+function proLine(o) { return 'Note ' + o.note.toFixed(1) + ' · ' + o.goals + (o.goals === 1 ? ' Tor' : ' Tore') + ' · ' + o.assists + (o.assists === 1 ? ' Vorlage' : ' Vorlagen'); }
+function renderCareer(out) {
+  if (!car) { renderCarNew(); show('carnew'); return; }
+  const club = byId(car.team), fx = K.nextFixture(car), nR = car.rounds.length;
+  $('#ca-cr').innerHTML = crest(club, 30); $('#ca-name').textContent = car.name;
+  $('#ca-when').textContent = '#' + K.freeNum(club, car.num, car.role) + ' · ' + POSNAME[car.role] + ' · ' + club.name + ' · Saison ' + car.season + ' · ' + car.league + ' · ' + (car.done ? 'beendet' : 'Spieltag ' + (car.round + 1) + ' von ' + nR);
+  // links: nächstes Spiel oder Saisonende mit Angeboten
+  const nx = $('#ca-next'); nx.textContent = '';
+  if (out && !out.bye) nx.append(el('p', 'k', (out.simulated ? 'Simuliert' : 'Gespielt') + ': ' + club.abbr + ' ' + out.gf + ':' + out.ga + ' ' + byId(out.opp).abbr + ' · ' + proLine(out) + (out.up ? ' · Stärke steigt auf ' + Math.floor(car.ovr) : '')));
+  if (car.done) {
+    const h = car.history[car.history.length - 1];
+    nx.append(el('h4', '', 'Saison ' + h.season + ' beendet'), el('p', 'lastg', 'Platz ' + h.place + ' von ' + h.of + ' · ' + h.games + ' Spiele · ' + h.goals + ' Tore · Note ' + h.avg.toFixed(1)));
+    nx.append(el('p', 'k', car.offers.length ? 'Angebote für die neue Saison' : 'Kein Angebot. Spiel dich in den Vordergrund.'));
+    for (const id of car.offers) { const t = byId(id), b = el('button', 'offer'), x = el('span'); x.innerHTML = crest(t, 22); const d = el('div'); d.append(el('b', '', 'Wechsel zu ' + t.name), el('em', '', 'Stärke ' + t.rating + ' · ' + K.leagueFor(TEAMS, id).name)); b.append(x, d); b.addEventListener('click', () => { audio.click(); if (K.nextSeason(car, TEAMS, id)) { saveCar(); renderCareer(); toast('Willkommen bei ' + t.name, 1800); } }); nx.append(b); }
+    const stay = el('button', 'go', 'Bleiben'); stay.addEventListener('click', () => { audio.click(); if (K.nextSeason(car, TEAMS, car.team)) { saveCar(); renderCareer(); } }); nx.append(stay);
+  } else if (fx.bye) {
+    nx.append(el('h4', '', 'Spielfrei'), el('p', 'lastg', 'An diesem Spieltag hat dein Verein kein Spiel.'));
+    const go = el('button', 'go', 'Weiter'); go.addEventListener('click', () => { audio.click(); K.finishRound(car, TEAMS, null, null, cfg.len); saveCar(); renderCareer(); }); nx.append(go);
+  } else {
+    const opp = byId(fx.opp), f = el('div', 'fix'), a = el('span'), b = el('span'); a.innerHTML = crest(club, 26); b.innerHTML = crest(opp, 26);
+    f.append(a, el('span', '', club.abbr), el('i', '', 'gegen'), el('span', '', opp.abbr), b);
+    nx.append(el('h4', '', 'Nächstes Spiel'), f, el('p', 'lastg', opp.name + ' · Stärke ' + opp.rating + (fx.home ? ' · Heimspiel' : ' · Auswärtsspiel')));
+    const row = el('div', 'row'), go = el('button', 'go', 'Spielen'), sim = el('button', 'go ghost', 'Simulieren');
+    go.addEventListener('click', () => { audio.start(); audio.click(); cctx = { opp: fx.opp }; ctx = null; startMatch(); });
+    sim.addEventListener('click', () => { audio.click(); const o = K.finishRound(car, TEAMS, null, null, cfg.len); saveCar(); renderCareer(o); });
+    row.append(go, sim); nx.append(row);
+  }
+  if (car.last.length) { nx.append(el('p', 'k', 'Letzte Spiele')); for (const g of car.last) { const p = el('p', 'lastg'), r = g.gf > g.ga ? 'S' : g.gf < g.ga ? 'N' : 'U'; p.append(el('b', r === 'S' ? 'w' : r === 'N' ? 'l' : '', r + ' ' + g.gf + ':' + g.ga), document.createTextNode(' ' + byId(g.opp).abbr + ' '), el('span', '', '· ' + proLine(g))); nx.append(p); } }
+  // Mitte: Tabelle
+  const tb = $('#ca-tab'), tab = el('table', 'tab'); tb.textContent = ''; tb.append(el('h4', '', 'Tabelle'));
+  K.standings(car).forEach((r, i) => { const tr = el('tr', r.id === car.team ? 'me' : ''), d = r.gf - r.ga; for (const c of [i + 1, byId(r.id).name, r.p, (d > 0 ? '+' : '') + d, r.pts]) tr.append(el('td', '', c)); tab.append(tr); });
+  const tw = el('div', 'tw'); tw.append(tab); tb.append(tw); const meRow = tab.querySelector('tr.me'); if (meRow) setTimeout(() => { tw.scrollTop = Math.max(0, meRow.offsetTop - tw.clientHeight / 2); }, 0);
+  // rechts: der eigene Spieler
+  const me = $('#ca-me'); me.textContent = '';
+  const ov = el('div', 'ovr'), bar = el('div', 'xpbar'), u = el('u'); u.style.width = Math.round((car.ovr - Math.floor(car.ovr)) * 100) + '%'; bar.append(u);
+  ov.append(el('b', '', Math.floor(car.ovr)), el('span', '', 'Stärke · nächster Punkt'));
+  const kv = el('dl', 'kv'), add = (k, v) => { kv.append(el('dt', '', k), el('dd', '', v)); }, c = car.cur, t = car.total;
+  add('Saison: Spiele', c.games); add('Tore', c.goals); add('Vorlagen', c.assists); add('Ø Note', c.games ? (c.notes / c.games).toFixed(1) : '–');
+  add('Karriere: Spiele', t.games); add('Tore', t.goals); add('Ø Note', t.games ? (t.notes / t.games).toFixed(1) : '–');
+  me.append(el('h4', '', 'Dein Spieler'), ov, bar, kv);
+  if (car.history.length) { me.append(el('p', 'k', 'Laufbahn')); for (const h of car.history.slice(-4).reverse()) me.append(el('p', 'lastg', 'Saison ' + h.season + ' · ' + byId(h.team).abbr + ' · Platz ' + h.place + ' · ' + h.goals + ' Tore · Stärke ' + h.ovr)); }
+  const del = el('button', 'linkb', 'Karriere beenden'); let sure = false;
+  del.addEventListener('click', () => { audio.click(); if (!sure) { sure = true; del.textContent = 'Wirklich löschen? Noch einmal tippen'; del.style.color = 'var(--hot)'; return; } car = null; saveCar(); renderHub(); renderCarNew(); show('carnew'); });
+  me.append(del);
+  show('career');
+}
+// nach dem Abpfiff eines Karrierespiels: Ergebnis und eigene Leistung eintragen, die anderen Spiele des Spieltags laufen mit
+function carFinish() {
+  const out = K.finishRound(car, TEAMS, [S.score[0], S.score[1]], proSt, cfg.len); saveCar();
+  cctx = null; proSt = null; app.classList.remove('career'); startAttract(); renderHub(); renderCareer(out);
+}
+function proNote() { if (!proSt) return; const e = $('#pronote'); e.textContent = ''; e.append(document.createTextNode('Note'), el('b', '', K.note(proSt).toFixed(1)), document.createTextNode(proSt.goals + (proSt.goals === 1 ? ' Tor' : ' Tore'))); }
+
 function startMatch() {
   endIntro(true); endScene = null; arena.cine = null; tiredSaid = {};
   const N = online && online.up ? online : null, guest = !!N && N.role === 'guest';
   if (online && !N) netClose('');
-  const a = byId(N ? N.home : ctx ? cup.me : cfg.home), b = byId(N ? N.away : ctx ? ctx.opp : cfg.away);
+  if (N || ctx) cctx = null;
+  const a = cctx ? K.teamWithMe(car, TEAMS) : byId(N ? N.home : ctx ? cup.me : cfg.home), b = byId(cctx ? cctx.opp : N ? N.away : ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
-  const two = cfg.two && !ctx && !N, face = two && cfg.seat === 'face';
-  S = createMatch({ teams: [a, b], human: N ? [true, true] : [true, two], diff: N ? 'mittel' : ctx ? ctx.diff : cfg.diff, halfLen: N ? N.len : cfg.len });
+  const two = cfg.two && !ctx && !N && !cctx, face = two && cfg.seat === 'face';
+  S = createMatch({ teams: [a, b], human: N ? [true, true] : [true, two], diff: N ? 'mittel' : ctx ? ctx.diff : cfg.diff, halfLen: N ? N.len : cfg.len, pro: cctx ? [car.role, -1] : null });
+  view.pro = cctx ? S.pro[0] : -1; proSt = cctx ? { goals: 0, shots: 0, assists: 0, steals: 0, losses: 0, pens: 0, passes: 0 } : null;
+  app.classList.toggle('career', !!cctx); proNote();
+  for (const P of padEls) { P.el.querySelector('#btn-a .df b').textContent = cctx ? 'Doppeln' : 'Wechsel'; P.el.querySelector('#btn-a .at b').textContent = 'Pass'; }
+  $('#p-sub').style.display = cctx ? 'none' : '';
   view.human = guest ? [false, true] : [true, two]; view.me = guest ? 1 : 0; view.cam = two ? (face ? 'top' : 'tv') : cfg.cam;
   if (N) { N.prev = null; N.vals = null; N.n = 0; N.evq = []; N.broke = false; N.counted = false; N.oppPause = false; N.smooth.clear(); N.remote.reset(); netWait(''); if (!guest) N.link.send({ k: 'init', home: a.id, away: b.id, len: N.len, name: myName(), code: profile.code }); }
   app.classList.toggle('two', two); app.classList.toggle('face', face); input.state.two = input2.state.two = two; hudLast[0] = {}; hudLast[1] = {}; subTeam = 0; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
@@ -365,6 +439,7 @@ function startMatch() {
   audio.start(); audio.setOn(cfg.sound);
   if (!seenHow && !N) { seenHow = true; howBack = 'game'; paused = true; show('howto'); }
   if (N) toast((guest ? 'Gegner: ' : 'Gast: ') + N.opp.name, 2200);
+  if (cctx && seenHow && !paused) setTimeout(() => { if (cctx && mode === 'match') toast('Ohne Ball: Pass-Taste fordert den Ball', 2600); }, 4300);
 }
 
 function report(end) {
@@ -380,9 +455,10 @@ function report(end) {
   const list = t => Object.entries(by).filter(e => e[0].startsWith(t + '|')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0].split('|')[1] + ' ' + e[1]).join(', ');
   $('#r-sco').textContent = [list(0) && S.teams[0].abbr + ': ' + list(0), list(1) && S.teams[1].abbr + ': ' + list(1)].filter(Boolean).join('   ·   ');
   { const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; if (end && top) $('#r-sco').textContent = 'Spieler des Spiels: ' + top[0].split('|')[1] + ' (' + top[1] + (top[1] === 1 ? ' Tor)' : ' Tore)') + '   ·   ' + $('#r-sco').textContent; }
-  $('#r-sub').style.display = end ? 'none' : '';
-  $('#r-go').textContent = end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
-  $('#r-menu').textContent = online ? 'Verlassen' : ctx ? 'Zum Menü' : 'Teams wählen';
+  $('#r-sub').style.display = end || cctx ? 'none' : '';
+  if (cctx && proSt) $('#r-sco').textContent = 'Du: Note ' + K.note(proSt, end ? Math.sign(S.score[0] - S.score[1]) : null).toFixed(1) + ' · ' + proSt.goals + (proSt.goals === 1 ? ' Tor' : ' Tore') + ' aus ' + proSt.shots + ' Würfen · ' + proSt.assists + (proSt.assists === 1 ? ' Vorlage' : ' Vorlagen') + ' · ' + proSt.steals + (proSt.steals === 1 ? ' Ballgewinn' : ' Ballgewinne') + '   ·   ' + $('#r-sco').textContent;
+  $('#r-go').textContent = end && cctx ? 'Weiter' : end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
+  $('#r-menu').textContent = online ? 'Verlassen' : ctx ? 'Zum Menü' : 'Teams wählen'; $('#r-menu').style.display = cctx ? 'none' : '';
   show('report');
 }
 
@@ -435,6 +511,16 @@ function timing(e) {
 function onEvent(e) {
   arena.event(e, S);
   if (mode !== 'match') return;
+  if (proSt) {
+    const me = view.pro, was = JSON.stringify(proSt);
+    if (e.type === 'shot' && e.id === me) proSt.shots++;
+    else if (e.type === 'goal') { if (e.id === me) proSt.goals++; else if (e.assist === me) { proSt.assists++; toast('Deine Vorlage!', 1100); } }
+    else if (e.type === 'steal') { if (e.id === me) proSt.steals++; else if (e.from === me && e.team !== view.me) proSt.losses++; }
+    else if (e.type === 'penalty' && e.id === me) proSt.pens++;
+    else if (e.type === 'pass' && e.id === me) proSt.passes++;
+    else if (e.type === 'call') audio.click();
+    if (JSON.stringify(proSt) !== was) proNote();
+  }
   switch (e.type) {
     case 'whistle': audio.whistle(e.soft); break;
     case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
@@ -568,6 +654,7 @@ function padHud(t, k) {
   const gkc = p.gk && b.state === 'held' && b.holder === p.id; if (gkc !== Lh.gk) { Lh.gk = gkc; P.el.classList.toggle('gk', gkc); }
   const hot = atk || !arena.steal2 ? 0 : arena.steal2[t]; if (hot !== Lh.hot) { Lh.hot = hot; P.bb.classList.toggle('hot', hot === 3); P.bb.classList.toggle('near', hot === 2); }
   const fill = p.shot && p.shot.human && !p.shot.auto && p.shot.kind !== 'pre' ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
+  if (cctx) { const lab = b.state === 'held' && b.holder === p.id ? 'Pass' : 'Ball her'; if (lab !== Lh.alab) { Lh.alab = lab; P.el.querySelector('#btn-a .at b').textContent = lab; } }
   const hint = atk && shotHints < 8 && !S.seven && !p.gk && b.state === 'held' && b.holder === p.id; if (hint !== Lh.hint) { Lh.hint = hint; P.el.classList.toggle('hint', hint); }
   if (fill !== Lh.fill || atk !== Lh.atk2) { Lh.fill = fill; Lh.atk2 = atk; P.fill.setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); P.zone.setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== Lh.stam) { Lh.stam = stam; P.base.style.setProperty('--s', stam); }
@@ -626,6 +713,11 @@ function boot(data) {
   click('#t-set', () => { segs(); show('settings'); });
   click('#t-app', () => show('apphint'));
   click('#t-cup', () => { renderCup(); show('cup'); });
+  click('#t-car', () => { renderCareer(); });
+  click('#ca-back', () => { renderHub(); show('hub'); }); click('#cn-back', () => { renderHub(); show('hub'); });
+  $('#cn-num').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 2); });
+  for (const id of ['#cn-name', '#cn-num']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  click('#cn-go', () => { car = K.newCareer({ name: $('#cn-name').value, num: $('#cn-num').value, role: cn.role, team: cn.team }, TEAMS); saveCar(); renderHub(); renderCareer(); });
   click('#t-net', () => { renderOnline(); netStat(''); show('online'); });
   click('#n-back', () => { if (online) netClose(''); renderHub(); show('hub'); });
   click('#n-host', netHost); click('#n-stop', () => netClose(''));
@@ -645,7 +737,7 @@ function boot(data) {
   click('#app-ok', () => show('hub')); click('#app-full', () => { fullscreen(); show('hub'); });
   click('#set-ok', () => { save(); view.cam = cfg.cam; show('hub'); });
   click('#s-back', () => { save(); renderHub(); show('hub'); });
-  click('#s-go', () => { save(); ctx = null; startMatch(); });
+  click('#s-go', () => { save(); ctx = null; cctx = null; startMatch(); });
   for (let i = 0; i < 2; i++) click('#sd' + i, () => { sel.side = i; sel.show = null; sel.country = byId(i ? cfg.away : cfg.home).country; renderSelect(); });
   click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
   const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
@@ -664,9 +756,10 @@ function boot(data) {
   click('#sub-back', () => show(subBack));
   click('#sub-team', () => { subTeam = 1 - subTeam; subSel = -1; renderSubs(); });
   pauseFn = pause;
-  click('#p-quit', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } ctx = null; startAttract(); renderHub(); show('hub'); });
+  click('#p-quit', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } if (cctx) { cctx = null; proSt = null; app.classList.remove('career'); startAttract(); renderHub(); renderCareer(); return; } ctx = null; startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
     if (online) { netGo(); return; }
+    if (cctx && S.phase === 'end') { carFinish(); return; }
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); }
     else if (ctx && S.score[0] !== S.score[1]) { cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderCup(); show('cup'); }
     else startMatch();
@@ -676,7 +769,7 @@ function boot(data) {
   window.addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !(e.target && e.target.tagName === 'INPUT')) pause(); });
   try { window.claude?.hot?.snapshot?.(() => ({ cfg })); } catch (e) {}
   requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
-  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input, view, get online() { return online; }, profile, netHost, netJoin };
+  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input, view, get car() { return car; }, get proSt() { return proSt; }, get online() { return online; }, profile, netHost, netJoin };
 }
 
 const hot = window.claude && window.claude.hot;

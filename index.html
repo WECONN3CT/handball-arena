@@ -140,6 +140,26 @@ h1,h2,h3,p{margin:0}
 .fr{display:flex;align-items:center;gap:.5em;padding:.3em 0;border-bottom:1px solid var(--edge)} .fr b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fr small{color:var(--mute);font-size:.68em;letter-spacing:.06em}
 .fr button{font-size:.68em;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:.45em .7em;background:rgba(255,255,255,.12);color:var(--text)} .fr button.x{background:none;color:var(--mute);padding:.45em .3em}
 #n-friends>p{font-size:.78em;color:var(--mute);margin:0;line-height:1.4}
+#online .ntop h2,#carnew .ntop h2,#career .ntop h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.7em;text-transform:uppercase;margin:0}
+#carnew,#career{padding-top:.7em;padding-bottom:.6em;gap:.6em}
+#carnew input{font:inherit;font-size:1.45em;font-weight:800;color:var(--text);background:rgba(255,255,255,.1);border:1px solid var(--edge);padding:.25em .5em;width:11em;min-width:0;border-radius:0;-webkit-user-select:text;user-select:text;outline:none} #carnew #cn-num{width:3em;text-align:center} #carnew input:focus{border-color:var(--sig)}
+.ngrid.cnew{grid-template-columns:1fr 1.5fr} .nf.col{flex-direction:column;align-items:flex-start}
+.segp{display:flex;background:rgba(255,255,255,.08);font-size:1.45em} .segp button{padding:.4em .7em;font-weight:800;color:var(--text);letter-spacing:.04em} .segp button.on{background:var(--text);color:#111}
+.clubs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.4em} .clubs button{display:flex;align-items:center;gap:.5em;text-align:left;padding:.45em .6em;background:rgba(255,255,255,.06);border:1px solid var(--edge);font-weight:800;font-size:.85em;min-width:0} .clubs button.on{border-color:var(--sig);background:rgba(255,210,58,.14)} .clubs button b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .clubs button em{font-style:normal;color:var(--mute);font-size:.85em}
+.cbar{padding:0 1em;justify-content:flex-start}
+#career .ntop{padding-right:1em} #career .ntop h2{font-size:1.35em;white-space:nowrap} #career .ntop .k{flex:1;text-align:right;line-height:1.5}
+#ca-tab{overflow:hidden} #career .npan:nth-child(2){align-items:stretch} .tw{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y} #ca-cr svg{display:block;width:2.4em;height:2.4em}
+#career .npan{gap:.4em} #career .npan:nth-child(1){border-left-color:#39d98a;align-items:stretch}
+.fix{display:flex;align-items:center;gap:.5em;font-family:var(--disp);font-weight:900;font-size:1.25em;text-transform:uppercase;line-height:1.05} .fix svg{width:1.7em;height:1.7em;flex:none} .fix i{font-style:normal;font-size:.6em;color:var(--mute)}
+#career .go{align-self:flex-start} #career .row{justify-content:flex-start;gap:.4em}
+.lastg{font-size:.74em;line-height:1.5;color:var(--text);margin:0} .lastg span{color:var(--mute)} .lastg b.w{color:var(--ok)} .lastg b.l{color:var(--hot)}
+.tab{width:100%;border-collapse:collapse;font-size:.74em} .tab td{padding:.16em .3em;border-bottom:1px solid var(--edge);white-space:nowrap} .tab td:nth-child(2){width:100%;overflow:hidden;text-overflow:ellipsis;max-width:0} .tab td:nth-child(n+3){text-align:right;color:var(--mute)} .tab td:last-child{color:var(--text);font-weight:800} .tab tr.me td{color:var(--sig);font-weight:800}
+.ovr{display:flex;align-items:baseline;gap:.4em} .ovr b{font-family:var(--disp);font-weight:900;font-size:2.6em;line-height:1;color:var(--sig)} .ovr span{font-size:.68em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.xpbar{height:.3em;background:rgba(255,255,255,.12)} .xpbar u{display:block;height:100%;background:var(--sig)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:.1em .8em;font-size:.8em;margin:0} .kv dt{color:var(--mute)} .kv dd{margin:0;font-weight:800;text-align:right}
+.offer{display:flex;align-items:center;gap:.5em;padding:.4em .55em;background:rgba(255,255,255,.06);border:1px solid var(--edge);font-weight:800;font-size:.85em;text-align:left} .offer svg{width:1.6em;height:1.6em;flex:none} .offer div{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1em} .offer em{font-style:normal;color:var(--mute);font-size:.85em;font-weight:600}
+.linkb{align-self:flex-start;font-size:.68em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:.4em 0;margin-top:auto}
+#pronote{position:absolute;left:calc(.9em + var(--sl));top:3.1em;font-weight:800;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;background:rgba(6,8,12,.62);border-left:.25em solid #39d98a;padding:.3em .7em;display:none} #app.playing.career #pronote{display:block} #pronote b{color:var(--sig);font-size:1.25em;margin:0 .15em}
 #netwait{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(6,8,12,.85);border-left:.25em solid #5fd0ff;padding:.4em .9em;font-weight:800;font-size:.8em;letter-spacing:.08em;text-transform:uppercase;display:none;z-index:6} #netwait.on{display:block}
 .veil{background:rgba(6,8,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 
@@ -155,7 +175,7 @@ h1,h2,h3,p{margin:0}
 .tile{display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;background:var(--panel);border:1px solid var(--edge);border-left:.28em solid rgba(255,255,255,.28);padding:.6em .8em;min-height:4.2em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);position:relative;overflow:hidden}
 .tile strong{font-family:var(--disp);font-weight:900;font-size:1.35em;text-transform:uppercase;line-height:1}
 .tile:active{background:rgba(40,46,60,.9)} .tile.off{opacity:.55}
-.tile.net{border-left-color:#5fd0ff} .tile.slim{min-height:0;padding:.4em .8em} .tile.slim strong{font-size:1em} .tiles .col .tile{min-height:3.5em}
+.tile.net{border-left-color:#5fd0ff} .tile.car{border-left-color:#39d98a} .tile.slim{min-height:0;padding:.4em .8em} .tile.slim strong{font-size:1em} .tiles .col .tile{min-height:3.5em}
 .tile.main{border-left-color:var(--sig);min-height:9.6em;padding:.8em 1em}
 .tile.main::after{content:"";position:absolute;right:-2em;top:-2em;width:9em;height:16em;background:linear-gradient(120deg,transparent 40%,rgba(255,210,58,.16));transform:skewX(-14deg)}
 .mu{display:flex;align-items:center;gap:.7em;margin:.1em 0 .3em} .mu i{font-family:var(--disp);font-weight:900;font-style:italic;color:var(--mute);font-size:1.2em}
@@ -236,6 +256,7 @@ h1,h2,h3,p{margin:0}
     <div id="passive">ZEITSPIEL DROHT</div>
     <div id="toast"></div>
     <div id="netwait"></div>
+    <div id="pronote"></div>
     <div id="timing"></div>
     <div id="banner"><span class="tor">TOR</span><span class="who"><span id="bwho"></span><small id="bsc"></small></span></div>
     <button id="pausebtn" aria-label="Pause"><i></i></button>
@@ -271,6 +292,7 @@ h1,h2,h3,p{margin:0}
         <button class="tile slim" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
       <div class="col">
+        <button class="tile car" id="t-car"><span class="k" id="t-car-k">Dein eigener Spieler · nahe Kamera</span><strong>Karriere</strong></button>
         <button class="tile net" id="t-net"><span class="k">Gegen Freunde · per Link</span><strong>Online-Duell</strong></button>
         <button class="tile" id="t-cup"><span class="k">Acht Teams · K.-o.</span><strong>Pokal</strong></button>
       </div>
@@ -303,6 +325,7 @@ h1,h2,h3,p{margin:0}
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Tippen: zum Spieler am Ball wechseln. Halten: ein zweiter Abwehrspieler doppelt.</span>
       <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
+      <b>Karriere</b><span>Du steuerst nur deinen eigenen Spieler, die Kamera bleibt nah bei ihm. Deine Mitspieler spielen selbst. Ohne Ball im Angriff: Pass-Taste fordert den Ball, er kommt, sobald der Passweg frei ist.</span><span>In der Abwehr deckst du deinen Bereich. Pass-Taste halten ruft einen zweiten Mann zum Doppeln. Aus Toren, Vorlagen, Ballgewinnen und Fehlern entsteht deine Spielnote.</span>
       <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
     <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
@@ -344,6 +367,34 @@ h1,h2,h3,p{margin:0}
     <p class="fine">Die Verbindung läuft direkt zwischen beiden Geräten (WebRTC), vermittelt über den freien Dienst PeerJS. Dabei sieht die Gegenseite technisch deine IP-Adresse. Profil, Bilanz und Freunde liegen nur auf diesem Gerät, es gibt kein Konto und kein Passwort.</p>
   </section>
 
+  <section class="screen veil" id="carnew">
+    <header class="top ntop"><button class="go ghost" id="cn-back">Zurück</button><h2>Karriere starten</h2><span class="k">Ein Spieler · eine Laufbahn</span></header>
+    <div class="ngrid cnew">
+      <div class="npan">
+        <h4>Dein Spieler</h4>
+        <label class="nf">Name<input id="cn-name" type="text" maxlength="18" placeholder="Vor- und Nachname" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
+        <label class="nf">Nummer<input id="cn-num" type="text" inputmode="numeric" maxlength="2" value="7" autocomplete="off" enterkeyhint="done"></label>
+        <div class="nf col">Position<div class="segp" id="cn-pos"></div></div>
+        <p class="k" id="cn-posname"></p>
+      </div>
+      <div class="npan wide">
+        <h4>Erster Verein</h4>
+        <div class="clubs" id="cn-clubs"></div>
+        <p class="k">Du beginnst mit Stärke 74 bei einem Verein aus dem unteren Tabellendrittel. Gute Spiele machen dich stärker, am Saisonende kommen Angebote.</p>
+      </div>
+    </div>
+    <div class="row cbar"><button class="go" id="cn-go">Karriere starten</button></div>
+  </section>
+
+  <section class="screen veil" id="career">
+    <header class="top ntop"><button class="go ghost" id="ca-back">Zurück</button><span id="ca-cr"></span><h2 id="ca-name"></h2><span class="k" id="ca-when"></span></header>
+    <div class="ngrid">
+      <div class="npan" id="ca-next"></div>
+      <div class="npan" id="ca-tab"></div>
+      <div class="npan" id="ca-me"></div>
+    </div>
+  </section>
+
   <section class="screen veil center" id="cup">
     <p class="k" style="color:var(--sig)">Pokal · acht Teams · K.-o.</p>
     <h2 id="c-round">Viertelfinale</h2>
@@ -376,6 +427,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=25"></script>
+<script type="module" src="js/main.js?v=26"></script>
 </body>
 </html>

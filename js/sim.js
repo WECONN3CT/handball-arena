@@ -34,7 +34,9 @@ export function createMatch(o) {
   const S = {
     t: 0, phase: 'pre', phaseT: 0, half: 1, clock: 0, halfLen: o.halfLen || 150,
     score: [0, 0], poss: 0, shotClock: 0, firstKick: 0, warned: false,
-    human: o.human || [true, false], ctrl: [2, 9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
+    human: o.human || [true, false], ctrl: [2, 9],
+    // Karriere: pro[t] ist der eine Spieler, den der Mensch in Team t steuert (-1 = ganzes Team wie gewohnt). call = wann er den Ball gefordert hat.
+    pro: [-1, -1], call: [-9, -9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
     buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null, bench: [[], []], subT: [0, 0],
@@ -59,6 +61,7 @@ export function createMatch(o) {
     }
   }
   kickoff(S, 0);
+  if (o.pro) for (let t = 0; t < 2; t++) if (o.pro[t] != null && o.pro[t] >= 0 && S.human[t]) { S.pro[t] = t * 7 + o.pro[t]; S.ctrl[t] = S.pro[t]; }
   return S;
 }
 
@@ -77,7 +80,7 @@ export function kickoff(S, t) {
   const pick = tm => { const m = S.players[tm * 7 + 2]; return m.out > 0 ? S.players.find(q => q.team === tm && !q.gk && !(q.out > 0)) : m; };
   const kh = pick(t); if (kh.id !== t * 7 + 2) { kh.x = 20 - fwd(t) * 0.35; kh.y = 10; }
   const b = S.ball; b.state = 'held'; b.holder = kh.id; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
-  S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [pick(0).id, pick(1).id]; S.seven = null;
+  S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [S.pro[0] >= 0 ? S.pro[0] : pick(0).id, S.pro[1] >= 0 ? S.pro[1] : pick(1).id]; S.seven = null;
   S.phase = 'pre'; S.phaseT = 1.5; park(S); autoSub(S, 0); autoSub(S, 1);
   holdBall(S);
   ev(S, 'kickoff', { team: t });
@@ -134,9 +137,10 @@ export function substitute(S, t, role, bi) {
 }
 // Der Computer wechselt bei einem Anwurf den müdesten Feldspieler, wenn auf der Bank ein frischer, etwa gleich starker sitzt (der erste Bankplatz gilt als zweiter Torwart).
 function autoSub(S, t) {
-  if (S.human[t] || S.t - S.subT[t] < 18) return;
+  const pro = S.pro[t];
+  if ((S.human[t] && pro < 0) || S.t - S.subT[t] < 18) return;
   const val = x => x.ovr * (0.55 + 0.45 * x.fit); let worst = null;
-  for (let r = 0; r < 6; r++) { const p = S.players[t * 7 + r]; if (!(p.out > 0) && p.fit < 0.88 && (!worst || p.fit < worst.fit)) worst = p; }
+  for (let r = 0; r < 6; r++) { const p = S.players[t * 7 + r]; if (p.id !== pro && !(p.out > 0) && p.fit < 0.88 && (!worst || p.fit < worst.fit)) worst = p; }
   if (!worst) return;
   let bi = -1, bv = val(worst) - 0.5;
   S.bench[t].forEach((q, i) => { if (i > 0 && q.fit > 0.94 && val(q) > bv) { bv = val(q); bi = i; } });
@@ -152,7 +156,7 @@ export function suspend(S, d) {
   d.outDur = Math.max(14, S.halfLen * 0.1); d.out = d.outDur; d.pens++;
   d.shot = null; d.jumpT = 0; d.h = 0; d.stun = 0; d.lunge = 0; d.lungeTo = -1; d.blockT = 0; d.swipe = 0; d.clinch = 0;
   const bs = benchSpot(d); d.x = bs.x; d.y = bs.y; d.vx = d.vy = 0; d.face = Math.PI / 2;
-  if (S.ctrl[d.team] === d.id) { const n = nearestField(S, d.team, S.ball.x, S.ball.y, d.id); if (n) S.ctrl[d.team] = n.id; }
+  if (S.ctrl[d.team] === d.id && S.pro[d.team] < 0) { const n = nearestField(S, d.team, S.ball.x, S.ball.y, d.id); if (n) S.ctrl[d.team] = n.id; }
   ev(S, 'penalty', { id: d.id, team: d.team, name: d.name, num: d.num });
   return true;
 }
@@ -190,8 +194,8 @@ function giveBall(S, p) {
   if (p.gk) p.hold = rnd(0.7, 1.1);
   if (prev !== p.team) { S.poss = p.team; S.shotClock = 0; S.warned = false; }
   const t = p.team, o = 1 - t;
-  if (S.human[t]) S.ctrl[t] = p.id;
-  if (S.human[o]) {
+  if (S.human[t] && S.pro[t] < 0) S.ctrl[t] = p.id;
+  if (S.human[o] && S.pro[o] < 0) {
     const c = S.players[S.ctrl[o]];
     if (c.lunge <= 0 && (prev !== p.team || hyp(c.x - p.x, c.y - p.y) > 5)) { const n = bestDefender(S, o, p.x, p.y, -1); if (n) S.ctrl[o] = n.id; }
   }
@@ -240,8 +244,8 @@ function doPass(S, p, m) {
   p.armT = 0.3; p.thr = 'pass'; p.charge = 0; p.charging = false; p.face = Math.atan2(ty - p.y, tx - p.x);
   m.lastFrom = p.id;
   S.stats.passes[p.team]++;
-  if (S.human[p.team] && !m.gk) S.ctrl[p.team] = m.id;
-  ev(S, 'pass', { run: run > 0, team: p.team });
+  if (S.human[p.team] && !m.gk && S.pro[p.team] < 0) S.ctrl[p.team] = m.id;
+  ev(S, 'pass', { run: run > 0, team: p.team, id: p.id, to: m.id });
 }
 
 // steht ein Abwehrspieler dicht in der Wurfbahn?
@@ -378,7 +382,7 @@ function tryTackle(S, d, c, run, auto) {
     let kx = -uy / ul * sd * 0.75 + f * 0.65, ky = ux / ul * sd * 0.75; const kl = hyp(kx, ky) || 1, sp = rnd(4.6, 5.8);
     if ((b.y < 2.2 && ky < 0) || (b.y > W - 2.2 && ky > 0)) ky = -ky;
     looseBall(S, b.x, b.y, kx / kl * sp, ky / kl * sp, d.team); b.lockT = 0.5; b.lockTeam = c.team;
-    ev(S, 'steal', { id: d.id, team: d.team, clean, knock: true });
+    ev(S, 'steal', { id: d.id, team: d.team, clean, knock: true, from: c.id });
   } else if (!front && (humanCtrl ? run : true) && cdist(c.x, c.y, gx) < 9.5 && !blockerAhead(S, c) && Math.random() < (humanCtrl ? 0.6 : 0.3)) {
     // Foul: von hinten in einen frei durchgebrochenen Spieler. Das gibt Siebenmeter. Sauberes Herausspielen von vorn bleibt immer straffrei.
     ev(S, 'foul', { id: d.id, team: d.team });
@@ -459,7 +463,7 @@ function goal(S, team) {
   else S.lastScorer = { team, name: 'Eigentor', num: '' };
   b.state = 'dead'; b.vx *= 0.25; b.vy *= 0.25; b.shot = null;
   S.phase = 'goal'; S.phaseT = 2.8; S.goalTeam = team;
-  ev(S, 'goal', { team, name: S.lastScorer.name, num: S.lastScorer.num });
+  ev(S, 'goal', { team, name: S.lastScorer.name, num: S.lastScorer.num, id: sc ? sc.id : -1, assist: sc && sc.lastFrom >= 0 && S.players[sc.lastFrom].team === team && S.t - sc.gotT < 7 ? sc.lastFrom : -1 });
 }
 
 // ---------------------------------------------------------------- Mensch
@@ -482,10 +486,19 @@ function selectPassTarget(S, p, mx, my) {
 function human(S, t, I, dt) {
   const prev = S.prevIn[t], B = S.buf[t], A = I.a && !prev.a, Bdn = I.b && !prev.b, Bup = !I.b && prev.b, Cdn = I.c && !prev.c;
   const b = S.ball, holder = b.state === 'held' ? S.players[b.holder] : null;
+  const pro = S.pro[t];
+  if (pro >= 0) {
+    // Karriere: es bleibt immer bei dem einen Spieler. Sitzt er eine Zeitstrafe ab, schaut er zu.
+    S.ctrl[t] = pro;
+    if (S.players[pro].out > 0) { prev.a = I.a; prev.b = I.b; prev.c = I.c; return; }
+    // Pass-Taste ohne Ball im eigenen Angriff: Ball fordern
+    if (A && holder && holder.team === t && holder.id !== pro) { S.call[t] = S.t; ev(S, 'call', { id: pro, team: t }); }
+  } else {
   if (S.players[S.ctrl[t]].out > 0) { const n = nearestField(S, t, b.x, b.y, -1); if (n) S.ctrl[t] = n.id; }
   if (holder && holder.team === t && S.ctrl[t] !== holder.id) S.ctrl[t] = holder.id;
   // freier Ball: einmal von selbst auf den nächsten Spieler wechseln, danach mit der Wechsel-Taste
   if (b.state === 'loose' && (A || !b.sw[t])) { b.sw[t] = true; const n = nearestField(S, t, b.x, b.y, -1); if (n) S.ctrl[t] = n.id; }
+  }
   // Tastendruck kurz merken: wer Pass oder Wurf drückt, während der Ball noch zu ihm fliegt, spielt direkt weiter
   const ours = holder ? holder.team === t : b.state === 'pass' && S.players[b.from].team === t;
   if (ours) { if (A) B.a = S.t; if (Bdn) B.b = S.t; if (Cdn) B.c = S.t; }
@@ -556,9 +569,9 @@ function human(S, t, I, dt) {
     }
   } else {
     // läuft der gesteuerte Spieler dem Angriff nur hinterher, übernimmt automatisch ein Abwehrspieler vor dem Ball
-    if (oppHas && !holder.gk && p.lunge <= 0 && Math.abs(p.x - ownGX(t)) > Math.abs(holder.x - ownGX(t)) + 4) { const n = bestDefender(S, t, holder.x, holder.y, -1); if (n) S.ctrl[t] = n.id; }
+    if (pro < 0 && oppHas && !holder.gk && p.lunge <= 0 && Math.abs(p.x - ownGX(t)) > Math.abs(holder.x - ownGX(t)) + 4) { const n = bestDefender(S, t, holder.x, holder.y, -1); if (n) S.ctrl[t] = n.id; }
     if (oppHas || b.state === 'shot' || (b.state === 'pass' && S.players[b.from].team !== t)) {
-      if (A) {
+      if (A && pro < 0) {
         const tx = holder ? holder.x : b.x, ty = holder ? holder.y : b.y;
         let n = bestDefender(S, t, tx, ty, -1);
         if (n && n.id === p.id) n = bestDefender(S, t, tx, ty, p.id);
@@ -604,6 +617,12 @@ function aiCarrier(S, p, dt) {
   const t = p.team, tp = S.tp[t], gx = atkGX(t), f = fwd(t);
   const dG = cdist(p.x, p.y, gx), press = oppDist(S, p);
   p.think -= dt;
+  // Karriere: der eigene Spieler hat den Ball gefordert. Ist der Passweg frei, kommt der Ball sofort.
+  const pro = S.pro[t];
+  if (pro >= 0 && pro !== p.id && S.t - S.call[t] < 0.9 && S.t - p.gotT > 0.25 && p.protect <= 0.3) {
+    const m = S.players[pro], dist = hyp(m.x - p.x, m.y - p.y);
+    if (!(m.out > 0) && dist > 1.8 && dist < 19 && laneClear(S, p, m, 0.85)) { S.call[t] = -9; doPass(S, p, m); return; }
+  }
   if (p.react) {
     // ein Abwehrspieler stürzt heran: je nach Spielstärke weicht der Ballführer aus oder spielt sofort ab
     p.react = false;
@@ -625,7 +644,7 @@ function aiCarrier(S, p, dt) {
       const dm = cdist(m.x, m.y, gx), open = clamp(oppDist(S, m), 0, 3) / 3;
       let s;
       if (dG > 15) s = (dG - dm) / 10 + open * 0.3 - 0.5;
-      else s = open * 0.5 + clamp((13 - dm) / 13, 0, 1) * 0.45 + rnd(0, 0.25) - (m.id === p.lastFrom ? 0.2 : 0);
+      else s = open * 0.5 + clamp((13 - dm) / 13, 0, 1) * 0.45 + rnd(0, 0.25) - (m.id === p.lastFrom ? 0.2 : 0) + (m.id === pro ? 0.14 : 0);
       if (s > bs) { bs = s; best = m; }
     }
     const own = held ? -1 : dG > 15 ? 0 : (clamp(press, 0, 3) / 3) * 0.5 + clamp((13 - dG) / 13, 0, 1) * 0.45 - (S.t - p.gotT > 2.0 ? 0.4 : 0);
@@ -699,7 +718,7 @@ function aiGK(S, g, dt) {
   const hs = b.state === 'held' ? S.players[b.holder] : null;
   g.ready = !!(hs && hs.team !== t && !hs.gk && (hs.shot || cdist(hs.x, hs.y, gx) < 9.5));
   if (b.state === 'held' && b.holder === g.id) {
-    if (S.human[t]) return;   // der Mensch steuert seinen Torwart selbst und wirft ab, wann er will
+    if (S.human[t] && S.pro[t] < 0) return;   // der Mensch steuert seinen Torwart selbst und wirft ab, wann er will (in der Karriere wirft der Torwart selbst)
     g.vx *= 0.8; g.vy *= 0.8;
     if (S.phase === 'play') { g.hold -= dt; if (g.hold <= 0) gkThrow(S, g); }
     return;
@@ -818,7 +837,7 @@ function ballUpdate(S, dt) {
       if (o.team === fromTeam) { if (b.t > 0.15) { giveBall(S, o); ev(S, 'catch'); return; } continue; }
       if (o.jumpT > 0) continue;
       const ch = o.gk ? 0.85 : (S.human[o.team] && S.ctrl[o.team] === o.id ? (o.blockT > 0 ? 0.9 : 0.8) : S.tp[o.team].icept);
-      if (Math.random() < ch) { S.stats.steals[o.team]++; giveBall(S, o); ev(S, 'steal', { id: o.id, team: o.team, icept: true }); return; }
+      if (Math.random() < ch) { S.stats.steals[o.team]++; const pf = b.from; giveBall(S, o); ev(S, 'steal', { id: o.id, team: o.team, icept: true, from: pf }); return; }
     }
     if (b.t > b.dur + 0.25) { looseBall(S, b.x, b.y, b.vx * 0.5, b.vy * 0.5, b.lastTeam); return; }
   } else if (b.state === 'shot') {

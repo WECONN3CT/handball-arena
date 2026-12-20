@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=25';
-import { SIL, SIL_W } from './logo.js?v=25';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=26';
+import { SIL, SIL_W } from './logo.js?v=26';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=25')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=26')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -872,7 +872,7 @@ export class Arena {
   }
 
   // Kamera ohne Schwenk auf den Ball setzen (Beginn und Ende einer Wiederholung)
-  cut(S) { this.camX = X(S.ball.x); this.camZ = Z(S.ball.y); }
+  cut(S) { this.camX = X(S.ball.x); this.camZ = Z(S.ball.y); this.proX = null; }
 
   resize(w, h) { this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
@@ -1033,6 +1033,20 @@ export class Arena {
       const px = f > 0 ? Math.max(this.camX - back, -D.max) : Math.min(this.camX + back, D.max);
       this.cam.position.set(px + sx, H + sy, this.camZ * lerp(0.55, 0.4, e));
       this.cam.lookAt(this.camX + f * ahead, 0.9, this.camZ * lerp(0.7, 0.62, e));
+      // Karriere: die Kamera sitzt nah hinter dem eigenen Spieler. Sie blickt weiter in die Angriffsrichtung und dreht sich nicht,
+      // rückt aber heran, wenn der Ball nah ist, und geht zurück und höher, wenn er weit weg ist, damit beide im Bild bleiben.
+      const pp = view.pro != null && view.pro >= 0 ? S.players[view.pro] : null;
+      if (pp) {
+        const out = pp.out > 0, ppx = out ? bx : X(pp.x), ppz = out ? bz : Z(pp.y), dist = Math.hypot(bx - ppx, bz - ppz), k = clamp(dist / 18, 0, 1);
+        const tx = lerp(ppx, bx, 0.28 + 0.22 * k), tz = clamp(lerp(ppz, bz, 0.28 + 0.22 * k), -9.5, 9.5);
+        if (this.proX == null || this.cutNow) { this.proX = tx; this.proZ = tz; this.proD = dist; }
+        this.proX += (tx - this.proX) * Math.min(1, dt * 4.5); this.proZ += (tz - this.proZ) * Math.min(1, dt * 4.5); this.proD += (dist - this.proD) * Math.min(1, dt * 2.5);
+        const pb = 5.9 + this.proD * 0.5 + wide * 5 + this.shotK * 1.5, pH = 2.85 + this.proD * 0.22 + this.shotK * 0.8, pa = 3.2 + this.proD * 0.12;
+        this.cam.fov = (47 + wide * 8) * zoom; this.cam.updateProjectionMatrix();
+        const cx = f > 0 ? Math.max(this.proX - pb, -D.max) : Math.min(this.proX + pb, D.max);
+        this.cam.position.set(cx + sx, pH + sy, this.proZ * 0.92);
+        this.cam.lookAt(this.proX + f * pa, 1.0, this.proZ * 0.97); this.endLook = [this.proX + f * pa, 1.0, this.proZ * 0.97];
+      } else { this.proX = null; this.endLook = [this.camX + f * ahead, 0.9, this.camZ * 0.7]; }
       if (this.intro > 0) {
         // Einlauf: die Kamera kommt aus der Totalen unter dem Hallendach herunter auf die Spielposition
         this.intro = Math.max(0, this.intro - dt);
@@ -1041,7 +1055,7 @@ export class Arena {
         const a = (f > 0 ? 0 : Math.PI) + 0.9 - Math.min(tt, 1.7) * 0.42, cx = hx + Math.cos(a) * 3.9, cz = hz + Math.sin(a) * 3.9, cy = 1.25 + Math.min(tt, 1.7) * 0.2;
         const u = ease(clamp((tt - 1.5) / 2.3, 0, 1)), P = this._v.copy(this.cam.position);
         this.cam.position.set(lerp(cx, P.x, u), lerp(cy, P.y, u) + Math.sin(Math.PI * u) * 2.2, lerp(cz, P.z, u));
-        this.cam.lookAt(lerp(hx, this.camX + f * ahead, u), lerp(1.3, 0.9, u), lerp(hz, this.camZ * 0.7, u));
+        this.cam.lookAt(lerp(hx, this.endLook[0], u), lerp(1.3, this.endLook[1], u), lerp(hz, this.endLook[2], u));
         this.cam.fov = lerp(33, this.cam.fov, u); this.cam.updateProjectionMatrix();
       }
       fade = e;
