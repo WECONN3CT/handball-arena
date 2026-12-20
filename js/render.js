@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=20';
-import { SIL, SIL_W } from './logo.js?v=20';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=21';
+import { SIL, SIL_W } from './logo.js?v=21';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -186,7 +186,7 @@ class Figure {
     pal.fore = p.gk ? pal.jersey : pal.skin; pal.foreR = p.gk ? pal.jersey : lk.sleeve ? pal.dark : pal.skin; pal.hand = p.gk ? pal.dark : pal.skin;
     pal.lip = pal.skin.clone().multiplyScalar(0.72); pal.beard = pal.skin.clone().lerp(C(lk.hair), 0.55);
     let kh = 0; for (const ch of String(kit.main)) kh = (kh * 31 + ch.charCodeAt(0)) >>> 0;
-    this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt);
+    this.kit = kit; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt);
     const w = p.gk ? 1.04 : [0.95, 1.03, 1, 1.03, 0.95, 1.12][p.role], h = p.gk ? 1.04 : p.role === 5 ? 1.03 : (p.role === 0 || p.role === 4) ? 0.96 : 1.02;
     this.root.scale.set(1.07 * w * lk.wide, 1.07 * h * lk.tall, 1.07 * w * lk.wide);
     // Rückennummer und Name
@@ -396,7 +396,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=20')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=21')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -807,6 +807,46 @@ export class Arena {
     this.conf.frustumCulled = false; this.confV = new Float32Array(n * 3); this.confT = 0; this.scene.add(this.conf);
   }
 
+  // Auswechslung: nur die eine Figur neu aufbauen (neuer Name, neue Nummer, neues Aussehen)
+  refig(S, id) {
+    const old = this.figs[id]; if (!old) return;
+    const kit = old.kit; this.players.remove(old.root); this.scene.remove(old.blob); old.dispose();
+    const f = ATH ? new Athlete(kit, S.players[id]) : new Figure(kit, S.players[id]); this.figs[id] = f; this.players.add(f.root); this.scene.add(f.blob);
+  }
+  // Vorschau bei der Mannschaftswahl: der stärkste Feldspieler des gewählten Teams steht im Trikot mit Ball da und dreht sich langsam.
+  // Er wird in eine Ecke der Spielfläche gerendert, das Menü kopiert dieses Stück in sein kleines Vorschaufeld.
+  setShow(team) {
+    if (this.show && this.show.team === team && this.show.ath === !!ATH) return;
+    if (!this.showScene) {
+      const sc = this.showScene = new THREE.Scene(); sc.background = new THREE.Color(0x131b2c);
+      sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x20242e, 1.5));
+      const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2.5, 4, 4); sc.add(key);
+      const rim = new THREE.DirectionalLight(0x9fc0ff, 1.6); rim.position.set(-3, 3, -4); sc.add(rim);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), new THREE.MeshStandardMaterial({ color: 0x1b3f86, roughness: 0.5 })); disc.rotation.x = -Math.PI / 2; sc.add(disc);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.31, 48), new THREE.MeshBasicMaterial({ color: 0xffd23a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004; sc.add(ring);
+      this.showBall = new THREE.Mesh(this.ball.geometry, this.ball.material); sc.add(this.showBall);
+      this.showCam = new THREE.PerspectiveCamera(27, 0.6, 0.1, 50);
+    }
+    if (this.show) { this.showScene.remove(this.show.fig.root); this.showScene.remove(this.show.fig.blob); this.show.fig.dispose(); }
+    const S = createMatch({ teams: [team, team], human: [false, false], halfLen: 150 });
+    let best = 0; for (let i = 1; i < 6; i++) if (team.start[i].ovr > team.start[best].ovr) best = i;
+    const p = S.players[best]; p.x = L / 2; p.y = W / 2; S.phase = 'play'; S.poss = 0; S.ball.state = 'held'; S.ball.holder = p.id;
+    const fig = ATH ? new Athlete(team.kit, p) : new Figure(team.kit, p);
+    this.showScene.add(fig.root); this.showScene.add(fig.blob);
+    this.show = { team, ath: !!ATH, S, p, fig, t: 0, who: team.start[best] };
+  }
+  renderShow(dt, w, h) {
+    let sh = this.show; if (!sh) return false;
+    if (sh.ath !== !!ATH) { this.setShow(sh.team); sh = this.show; }
+    sh.t += dt; sh.p.face = Math.PI / 2 + Math.sin(sh.t * 0.55) * 1.0;
+    sh.fig.update(sh.S, sh.p, dt, sh.t, 0); sh.fig.hand(this._v); this.showBall.position.copy(this._v); this.showBall.rotation.y = sh.t;
+    const r = this.renderer, cam = this.showCam, full = r.getSize(new THREE.Vector2());
+    cam.aspect = w / h; cam.position.set(0, 1.25, 5.1); cam.lookAt(0, 1.04, 0); cam.updateProjectionMatrix();
+    r.setViewport(0, 0, w, h); r.setScissor(0, 0, w, h); r.setScissorTest(true);
+    r.render(this.showScene, cam);
+    r.setScissorTest(false); r.setViewport(0, 0, full.x, full.y);
+    return true;
+  }
   setMatch(S, kits, keep) {
     this.lastS = S;
     for (const f of this.figs) { this.players.remove(f.root); this.scene.remove(f.blob); f.dispose(); }

@@ -37,7 +37,7 @@ export function createMatch(o) {
     human: o.human || [true, false], ctrl: [2, 9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
     buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
-    tp: [], players: [], events: [], scorers: [], lastScorer: null,
+    tp: [], players: [], events: [], scorers: [], lastScorer: null, bench: [[], []], subT: [0, 0],
     stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001] },
     ball: { x: 20, y: 10, h: 1.1, vx: 0, vy: 0, state: 'held', holder: 2, from: -1, target: -1, lastTeam: 0, t: 0, dur: 1, looseT: 0, tested: {}, shot: null, sw: [true, true], tx: 0, ty: 0, h0: 1.5, hT: 1 }
   };
@@ -45,6 +45,7 @@ export function createMatch(o) {
     const base = S.human[t] ? DIFF.mittel : DIFF[o.diff || 'mittel'];
     const r = ((o.teams[t].rating || 85) - 85) / 10;
     S.tp[t] = { ...base, spd: base.spd * (1 + r * 0.03), err: base.err * (1 - r * 0.14), gkReach: base.gkReach * (1 + r * 0.06) };
+    S.bench[t] = (o.teams[t].bench || []).map(b => ({ name: b.short, full: b.name, num: b.num, ovr: b.ovr || 78, fit: 1 }));
     for (let i = 0; i < 7; i++) {
       const src = o.teams[t].start[i];
       S.players.push({
@@ -53,7 +54,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0, fkind: 'step', fkx: 0, fky: 0, burst: 0, clamp: 0, clampT: 0, clinch: 0, out: 0, outDur: 0, pens: 0
+        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0, fkind: 'step', fkx: 0, fky: 0, burst: 0, clamp: 0, clampT: 0, clinch: 0, out: 0, outDur: 0, pens: 0, fit: 1
       });
     }
   }
@@ -77,7 +78,7 @@ export function kickoff(S, t) {
   const kh = pick(t); if (kh.id !== t * 7 + 2) { kh.x = 20 - fwd(t) * 0.35; kh.y = 10; }
   const b = S.ball; b.state = 'held'; b.holder = kh.id; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [pick(0).id, pick(1).id]; S.seven = null;
-  S.phase = 'pre'; S.phaseT = 1.5; park(S);
+  S.phase = 'pre'; S.phaseT = 1.5; park(S); autoSub(S, 0); autoSub(S, 1);
   holdBall(S);
   ev(S, 'kickoff', { team: t });
 }
@@ -121,6 +122,27 @@ function laneClear(S, a, b, w) {
   for (const o of S.players) if (o.team !== a.team && !o.gk && segDist(a.x, a.y, b.x, b.y, o.x, o.y) < w) return false;
   return true;
 }
+// Auswechslung: ein Bankspieler übernimmt den Platz eines Feldspielers (Name, Nummer, Stärke, Ausdauer), der andere geht auf die Bank.
+export function substitute(S, t, role, bi) {
+  const p = S.players[t * 7 + role], q = S.bench[t][bi];
+  if (!q || p.out > 0 || (S.ball.state === 'held' && S.ball.holder === p.id && S.phase === 'play')) return false;
+  const old = { name: p.name, full: p.full, num: p.num, ovr: p.ovr, fit: p.fit };
+  p.name = q.name; p.full = q.full; p.num = q.num; p.ovr = q.ovr; p.fit = q.fit; p.stam = 1; p.tired = false;
+  S.bench[t][bi] = old;
+  ev(S, 'sub', { team: t, id: p.id, inName: p.name, outName: old.name });
+  return true;
+}
+// Der Computer wechselt bei einem Anwurf den müdesten Feldspieler, wenn auf der Bank ein frischer, etwa gleich starker sitzt (der erste Bankplatz gilt als zweiter Torwart).
+function autoSub(S, t) {
+  if (S.human[t] || S.t - S.subT[t] < 18) return;
+  const val = x => x.ovr * (0.55 + 0.45 * x.fit); let worst = null;
+  for (let r = 0; r < 6; r++) { const p = S.players[t * 7 + r]; if (!(p.out > 0) && p.fit < 0.88 && (!worst || p.fit < worst.fit)) worst = p; }
+  if (!worst) return;
+  let bi = -1, bv = val(worst) - 0.5;
+  S.bench[t].forEach((q, i) => { if (i > 0 && q.fit > 0.94 && val(q) > bv) { bv = val(q); bi = i; } });
+  if (bi >= 0 && substitute(S, t, worst.role, bi)) S.subT[t] = S.t;
+}
+
 // Zeitstrafe: der Spieler steht für zwei Spielminuten an der Seitenlinie vor der eigenen Bank, sein Team spielt in Unterzahl.
 // Höchstens zwei Spieler eines Teams fehlen gleichzeitig; der Torwart bekommt keine Strafe.
 export function benchSpot(p) { const n = p.id % 7; return { x: L / 2 + (p.team === 0 ? -1 : 1) * (3.2 + (n % 3) * 0.95), y: -0.85 }; }
@@ -151,6 +173,7 @@ function bestDefender(S, t, x, y, skip) {
   return best;
 }
 function moveTo(p, tx, ty, spd, dt, acc) {
+  spd *= 1 - (1 - p.fit) * 0.35;
   const dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy);
   let vx = 0, vy = 0;
   if (d > 0.06) { const s = Math.min(spd, d * 5); vx = dx / d * s; vy = dy / d * s; }
@@ -261,7 +284,7 @@ function releaseShot(S, p) {
   const t = p.team, o = 1 - t, gx = atkGX(t), tp = S.tp[t];
   const dG = cdist(p.x, p.y, gx), press = oppDist(S, p), hip = sh.kind === 'hip';
   const q = sh.q == null ? 0.6 : sh.q;
-  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? 0.12 : 0) + (hip ? 0.05 : 0);
+  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) * (1 + (1 - p.fit) * 0.7) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? 0.12 : 0) + (hip ? 0.05 : 0);
   const ty = sh.ty + gauss() * sigma;
   const sx = p.x, sy = p.y, dx = gx - sx, dy = ty - sy, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
   const speed = hip ? 19 + 6 * q : sh.kind === 'stand' ? 20 + 7 * q : 21 + 8 * q + (p.jumpT > 0 ? 1.5 : 0);
@@ -453,6 +476,7 @@ function human(S, t, I, dt) {
     } else {
       let spd = (p.gk ? 3.4 : holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
       if (holder === p) spd *= (p.burst > 0 ? 1.2 : 1) * (p.clamp > 0 ? 0.55 : 1);
+      spd *= 1 - (1 - p.fit) * 0.35;
       if (p.lunge > 0) spd *= 1.5;
       const tx = I.mx * spd, ty = I.my * spd;
       // Anlaufen zügig, Abstoppen und Umdrehen noch zügiger
@@ -854,6 +878,10 @@ export function step(S, dt, inputs) {
   }
   // play
   S.clock += dt; S.shotClock += dt; S.stats.poss[S.poss] += dt;
+  // Ausdauer: wer auf dem Feld steht, baut über das Spiel ab (wer viel läuft, schneller), die Bank erholt sich
+  { const k = dt / (2 * S.halfLen);
+    for (const p of S.players) if (!p.gk && !(p.out > 0)) p.fit = Math.max(0.62, p.fit - k * (0.1 + 0.16 * Math.min(1, hyp(p.vx, p.vy) / 6.3) + (p.sprint ? 0.2 : 0)));
+    for (let t = 0; t < 2; t++) for (const q of S.bench[t]) q.fit = Math.min(1, q.fit + k * 0.5); }
   for (let t = 0; t < 2; t++) if (S.human[t]) human(S, t, (inputs && inputs[t]) || NOIN, dt);
   for (const p of S.players) {
     if (p.out > 0) { p.out -= dt; if (p.out <= 0) { p.out = 0; p.y = 0.5; p.face = Math.PI / 2; ev(S, 'penaltyEnd', { id: p.id, team: p.team, name: p.name }); } continue; }

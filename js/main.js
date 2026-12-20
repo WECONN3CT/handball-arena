@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=20';
-import { Arena, athleteReady } from './render.js?v=20';
-import { emblem } from './logo.js?v=20';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=20';
-import { createInput } from './input.js?v=20';
-import { audio } from './audio.js?v=20';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=21';
+import { Arena, athleteReady } from './render.js?v=21';
+import { emblem } from './logo.js?v=21';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=21';
+import { createInput } from './input.js?v=21';
+import { audio } from './audio.js?v=21';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -43,7 +43,7 @@ function layout() {
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
 let howBack = 'hub';
 
@@ -109,8 +109,42 @@ function renderSheet(t) {
     ch.append(u, el('b', '', p.short), el('small', '', POS[k] + ' · ' + p.num)); court.append(ch);
   });
   const bench = el('p', 'bench'); bench.append(el('b', '', 'Bank: '), document.createTextNode(t.bench.map(p => p.short + ' ' + p.ovr).join(' · ')));
-  sh.append(top, bars, court, bench);
+  const pvb = el('div', 'pvbox'), pv = el('div', 'pv'), cv = el('canvas');
+  arena.setShow(t); const who = arena.show.who; pv.append(cv, el('span', '', who.num + ' ' + who.short)); pvCanvas = cv; pvb.append(court, pv);
+  sh.append(top, bars, pvb, bench);
 }
+let pvCanvas = null;
+// Vorschau zeichnen: die Figur wird unten links in die Spielfläche gerendert und von dort in das kleine Feld kopiert
+function drawPreview(dt) {
+  const cv = pvCanvas; if (!cv || !cv.isConnected) return;
+  const w = cv.clientWidth, h = cv.clientHeight, pr = arena.renderer.getPixelRatio(); if (w < 8 || h < 8) return;
+  if (cv.width !== Math.round(w * pr)) { cv.width = Math.round(w * pr); cv.height = Math.round(h * pr); }
+  if (!arena.renderShow(dt, w, h)) return;
+  const g = arena.renderer.domElement;
+  cv.getContext('2d').drawImage(g, 0, g.height - cv.height, cv.width, cv.height, 0, 0, cv.width, cv.height);
+}
+
+// ---------------------------------------------------------------- Wechsel
+let subBack = 'pause', subSel = -1, tiredSaid = {};
+function renderSubs() {
+  const t = view.me, on = $('#sub-on'), off = $('#sub-off'); on.textContent = ''; off.textContent = '';
+  on.append(el('h4', '', 'Auf dem Feld')); off.append(el('h4', '', 'Bank'));
+  const row = (pos, q, cls) => { const b = el('button', 'srow ' + cls), i = el('i'), u = el('u', q.fit < 0.8 ? 'low' : q.fit < 0.9 ? 'mid' : ''); u.style.width = Math.round((q.fit - 0.6) / 0.4 * 100) + '%'; i.append(u); b.append(el('small', '', pos), el('small', '', q.num), el('b', '', q.name), el('em', '', q.ovr), i); return b; };
+  for (let r = 0; r < 7; r++) {
+    const p = S.players[t * 7 + r], b = row(POS[r], p, (subSel === r ? 'on ' : '') + (p.out > 0 ? 'no' : ''));
+    b.addEventListener('click', () => { if (p.out > 0) return; audio.click(); subSel = subSel === r ? -1 : r; renderSubs(); }); on.append(b);
+  }
+  S.bench[t].forEach((q, bi) => {
+    const b = row('', q, subSel < 0 ? 'no' : '');
+    b.addEventListener('click', () => {
+      if (subSel < 0) return;
+      if (substitute(S, t, subSel, bi)) { const k = S.events.findIndex(e => e.type === 'sub'); if (k >= 0) S.events.splice(k, 1); arena.refig(S, t * 7 + subSel); audio.click(); subSel = -1; renderSubs(); }
+      else toast('Gerade nicht möglich', 900);
+    }); off.append(b);
+  });
+  $('#sub-hint').textContent = subSel < 0 ? 'Erst einen Spieler auf dem Feld antippen, dann einen von der Bank' : S.players[t * 7 + subSel].name + ' raus. Wer kommt?';
+}
+
 
 function startAttract() {
   endScene = null; if (arena) arena.cine = null;
@@ -139,8 +173,9 @@ function beginIntro() {
   intro = { ts: 0, real: 0, sh, gk, bl: [def[2], def[3]], goal: false, logoAt: 0, from: null, cam: null };
   mode = 'intro'; $('#intro').classList.add('play'); audio.swell(0.3, 2.2);
 }
-function introStep(dtReal) {
-  const I = intro, sh = I.sh, b = S.ball; I.real += dtReal;
+function introStep(dtReal, dtRaw) {
+  const I = intro, sh = I.sh, b = S.ball; I.real += dtRaw;   // Dauer in echter Zeit, damit der Vorspann auf langsamen Geräten nicht ewig läuft
+  if (I.real > 11) { endIntro(); return 0; }
   const rate = I.ts > 1.26 && I.ts < 1.64 ? 0.25 : I.ts >= 1.64 && I.ts < 1.86 ? 0.45 : 1, dt = dtReal * rate; I.ts += dt; const t = I.ts, tj = t - 1.2;
   if (tj < 0) { sh.vx = 6.2; sh.x += 6.2 * dt; }
   else if (tj < 0.66) { sh.jumpDur = 0.66; sh.jumpT = 0.66 - tj; sh.h = Math.sin(Math.PI * tj / 0.66) * 0.8; sh.vx = 3.2; sh.x += 3.2 * dt; }
@@ -174,7 +209,7 @@ function endIntro(quiet) {
 }
 
 function startMatch() {
-  endIntro(true); endScene = null; arena.cine = null;
+  endIntro(true); endScene = null; arena.cine = null; tiredSaid = {};
   const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
@@ -203,6 +238,7 @@ function report(end) {
   const list = t => Object.entries(by).filter(e => e[0].startsWith(t + '|')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0].split('|')[1] + ' ' + e[1]).join(', ');
   $('#r-sco').textContent = [list(0) && S.teams[0].abbr + ': ' + list(0), list(1) && S.teams[1].abbr + ': ' + list(1)].filter(Boolean).join('   ·   ');
   { const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; if (end && top) $('#r-sco').textContent = 'Spieler des Spiels: ' + top[0].split('|')[1] + ' (' + top[1] + (top[1] === 1 ? ' Tor)' : ' Tore)') + '   ·   ' + $('#r-sco').textContent; }
+  $('#r-sub').style.display = end ? 'none' : '';
   $('#r-go').textContent = end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
   $('#r-menu').textContent = ctx ? 'Zum Menü' : 'Teams wählen';
   show('report');
@@ -260,6 +296,7 @@ function onEvent(e) {
     case 'pass': audio.pass(); if (e.run && e.team === view.me) toast('In den Lauf!', 700); break;
     case 'double': if (e.team === view.me) toast('Doppeln!', 700); break;
     case 'foul': audio.whistle(); break;
+    case 'sub': arena.refig(S, e.id); if (mode === 'match') toast('Wechsel ' + S.teams[e.team].abbr + ': ' + e.inName + ' für ' + e.outName, 1300); break;
     case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
     case 'penalty': setTimeout(() => toast((e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
     case 'penaltyEnd': if (mode === 'match') toast(e.team === view.me ? e.name + ' ist zurück' : S.teams[e.team].abbr + ' wieder komplett', 1200); break;
@@ -310,7 +347,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
   if (mode === 'wait') return;
-  if (mode === 'intro') { const ds = introStep(Math.min(dt, 0.05)); if (intro) { arena.update(S, ds, { human: [false, false], me: 0, cam: 'team' }, 0); arena.render(dt); } return; }
+  if (mode === 'intro') { const ds = introStep(Math.min(dt, 0.05), (now - (frame.prev || now)) / 1000); frame.prev = now; if (intro) { arena.update(S, ds, { human: [false, false], me: 0, cam: 'team' }, 0); arena.render(dt); } return; }
   // Bildabstände, die fast genau ein, zwei oder drei Rechenschritte lang sind, zählen als genau so lang.
   // Sonst fällt ab und zu ein Schritt aus oder es laufen zwei auf einmal, und das sieht man als Ruckeln.
   const nf = Math.round(dt / STEP); if (nf >= 1 && nf <= 3 && Math.abs(dt - nf * STEP) < 0.004) dt = nf * STEP;
@@ -363,6 +400,7 @@ function frame(now) {
     if (e.t > (e.end ? 2.8 : 1.8)) { endScene = null; arena.cine = null; report(e.end); }
   }
   if (S) arena.update(S, paused && !endScene ? 0 : dt, view, paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
+  if (mode === 'attract' && $('#select').classList.contains('on')) drawPreview(dt);
   arena.render(dt);
   if (mode === 'match' && S) hud(now);
 }
@@ -381,6 +419,8 @@ function hud(now) {
   if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== lastStam) { lastStam = stam; $('#stickbase').style.setProperty('--s', stam); }
   if (p.tired !== lastTired) { lastTired = p.tired; $('#stickbase').classList.toggle('tired', !!p.tired); }
+  // Hinweis, wenn ein eigener Feldspieler müde wird
+  if (mode === 'match' && view.human[view.me]) for (let r = 0; r < 6; r++) { const q = S.players[view.me * 7 + r]; if (q.fit < 0.8 && !tiredSaid[q.name]) { tiredSaid[q.name] = 1; toast(q.name + ' ist müde. Pause: Wechsel', 1800); break; } }
   // Zeitstrafen: Restzeit in Spielminuten unter dem Vereinskürzel
   for (let t = 0; t < 2; t++) {
     let rest = 0, n = 0; for (const q of S.players) if (q.team === t && q.out > 0) { n++; rest = Math.max(rest, q.out / q.outDur * 120); }
@@ -443,6 +483,9 @@ function boot(data) {
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
+  click('#p-sub', () => { subBack = 'pause'; subSel = -1; renderSubs(); show('subs'); });
+  click('#r-sub', () => { subBack = 'report'; subSel = -1; renderSubs(); show('subs'); });
+  click('#sub-back', () => show(subBack));
   click('#p-quit', () => { ctx = null; startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input.state.enabled = true; show(null); }
