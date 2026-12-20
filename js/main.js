@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=12';
-import { Arena } from './render.js?v=12';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=12';
-import { createInput } from './input.js?v=12';
-import { audio } from './audio.js?v=12';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=13';
+import { Arena } from './render.js?v=13';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=13';
+import { createInput } from './input.js?v=13';
+import { audio } from './audio.js?v=13';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -202,6 +202,8 @@ function onEvent(e) {
     case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
     case 'pass': audio.pass(); if (e.run && e.team === view.me) toast('In den Lauf!', 700); break;
     case 'double': if (e.team === view.me) toast('Doppeln!', 700); break;
+    case 'foul': audio.whistle(); break;
+    case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
     case 'catch': audio.catch(); break;
     case 'bounce': audio.bounce(); break;
     case 'feint': audio.feint(); break;

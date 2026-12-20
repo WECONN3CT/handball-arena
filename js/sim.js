@@ -74,7 +74,7 @@ export function kickoff(S, t) {
     p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0;
   }
   const b = S.ball; b.state = 'held'; b.holder = t * 7 + 2; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
-  S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9];
+  S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9]; S.seven = null;
   S.phase = 'pre'; S.phaseT = 1.5;
   holdBall(S);
   ev(S, 'kickoff', { team: t });
@@ -221,7 +221,8 @@ function startShot(S, p, ty, q, humanCtl) {
   if (p.shot) return;
   const gx = atkGX(p.team), dG = cdist(p.x, p.y, gx), speed = hyp(p.vx, p.vy);
   let kind = 'stand';
-  if (S.t - p.feintT < 0.75) kind = 'hip';
+  if (S.seven) kind = 'stand';
+  else if (S.t - p.feintT < 0.75) kind = 'hip';
   else if (!humanCtl && blockerAhead(S, p) && Math.random() < 0.4) kind = 'hip';
   else if (speed > 1.8 || dG < 9.6) kind = dG < 7.9 ? 'dive' : 'jump';
   // el = Zeit seit Ausholen. Der Scheitelpunkt des Sprungs liegt bei 0,31 s: dort loslassen ist perfekt.
@@ -287,11 +288,30 @@ function tryTackle(S, d, c, run, auto) {
     S.stats.steals[d.team]++;
     giveBall(S, d);
     ev(S, 'steal', { id: d.id, team: d.team, clean: c.open });
+  } else if (!front && (humanCtrl ? run : true) && cdist(c.x, c.y, gx) < 9.5 && !blockerAhead(S, c) && Math.random() < (humanCtrl ? 0.6 : 0.3)) {
+    // Foul: von hinten in einen frei durchgebrochenen Spieler. Das gibt Siebenmeter. Sauberes Herausspielen von vorn bleibt immer straffrei.
+    ev(S, 'foul', { id: d.id, team: d.team });
+    sevenMeter(S, c.team, c);
   } else {
     // kein Ballgewinn: von vorn wird der Ballführer wenigstens gebremst
     if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.22; d.push = 0.32; ev(S, 'bump', { id: d.id, team: d.team }); }
     else { d.stun = humanCtrl ? (run ? 0.55 : 0.35) : 0.38; ev(S, 'tackleFail', { id: d.id, team: d.team, early: humanCtrl && !c.open }); }
   }
+}
+
+// Siebenmeter: Werfer an die Linie, alle anderen Feldspieler hinter die Neun-Meter-Linie, nur Werfer und Torwart handeln
+function sevenMeter(S, team, sh) {
+  const gx = atkGX(team), f = fwd(team);
+  let k = 0;
+  for (const p of S.players) {
+    p.shot = null; p.jumpT = 0; p.h = 0; p.stun = 0; p.feint = 0; p.lunge = 0; p.vx = p.vy = 0; p.prone = 0; p.bump = 0;
+    if (p.gk) { p.x = ownGX(p.team) + fwd(p.team) * (p.team === team ? 1.2 : 1.6); p.y = GC; }
+    else if (p === sh) { p.x = gx - f * 7.15; p.y = GC; p.face = f > 0 ? 0 : Math.PI; }
+    else { p.x = gx - f * (10.2 + (k % 2) * 1.1); p.y = 3 + (k++) * 1.3; }
+  }
+  giveBall(S, sh); sh.protect = 9;
+  S.seven = { team, id: sh.id, t: 0 }; S.phase = 'dead'; S.phaseT = 1.4; S.shotClock = 0;
+  ev(S, 'seven', { team, name: sh.name });
 }
 
 function feint(S, p, mx, my) {
@@ -313,7 +333,7 @@ function feint(S, p, mx, my) {
 }
 
 function restart(S, kind, team, x, y) {
-  const b = S.ball;
+  const b = S.ball; S.seven = null;
   for (const p of S.players) { p.shot = null; p.charge = 0; p.charging = false; }
   if (kind === 'gk') {
     const g = S.players[gkId(team)];
@@ -419,9 +439,9 @@ function human(S, t, I, dt) {
         releaseShot(S, p);
       }
     } else if (!p.shot && p.feint <= 0) {
-      if (S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
+      if (!S.seven && S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
       else if (!p.gk && I.b && S.t - B.b < 0.4) { B.b = -9; startShot(S, p, GC, 0.5, true); }
-      else if (!p.gk && S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
+      else if (!p.gk && !S.seven && S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
     }
   } else {
     // läuft der gesteuerte Spieler dem Angriff nur hinterher, übernimmt automatisch ein Abwehrspieler vor dem Ball
@@ -767,6 +787,7 @@ export function step(S, dt, inputs) {
     S.phaseT -= dt;
     for (const p of S.players) {
       if (holder === p) { p.vx = p.vy = 0; continue; }
+      if (S.seven && !p.gk) { p.vx = p.vy = 0; continue; }
       if (p.gk) aiGK(S, p, dt);
       else if (S.human[p.team] && S.ctrl[p.team] === p.id) { const I = (inputs && inputs[p.team]) || NOIN, k = Math.min(1, dt * 12); p.vx += (I.mx * 6 - p.vx) * k; p.vy += (I.my * 6 - p.vy) * k; }
       else aiField(S, p, dt);
@@ -774,6 +795,18 @@ export function step(S, dt, inputs) {
     physics(S, dt); holdBall(S);
     if (S.phaseT <= 0) { S.phase = 'play'; ev(S, 'whistle', { soft: true }); for (let t = 0; t < 2; t++) { const I = (inputs && inputs[t]) || NOIN, pr = S.prevIn[t]; pr.a = I.a; pr.b = I.b; pr.c = I.c; } }
     return;
+  }
+  if (S.seven) {
+    // Siebenmeter läuft: die Uhr steht, nur der Werfer und die Torhüter handeln. Nach drei Sekunden muss geworfen sein.
+    const sv = S.seven, sh = S.players[sv.id]; sv.t += dt;
+    if (b.state !== 'held' || b.holder !== sv.id) S.seven = null;
+    else {
+      if (S.human[sh.team] && S.ctrl[sh.team] === sh.id) { human(S, sh.team, (inputs && inputs[sh.team]) || NOIN, dt); if (sv.t > 3 && !sh.shot) startShot(S, sh, GC + (Math.random() < 0.5 ? -1 : 1), 0.4, false); }
+      else if (sv.t > 0.9 && !sh.shot) cpuShoot(S, sh);
+      for (const p of S.players) { if (p.gk) aiGK(S, p, dt); else { p.vx = 0; p.vy = 0; } }
+      physics(S, dt); ballUpdate(S, dt);
+      return;
+    }
   }
   // play
   S.clock += dt; S.shotClock += dt; S.stats.poss[S.poss] += dt;
