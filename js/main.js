@@ -1,18 +1,18 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=5';
-import { Arena } from './render.js?v=5';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=5';
-import { createInput } from './input.js?v=5';
-import { audio } from './audio.js?v=5';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=6';
+import { Arena } from './render.js?v=6';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=6';
+import { createInput } from './input.js?v=6';
+import { audio } from './audio.js?v=6';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const app = $('#app');
 const byId = id => TEAMS.find(t => t.id === id);
 // Kamera: 'team' = immer in die eigene Angriffsrichtung, 'action' = 2K-Stil (schwenkt bei Ballwechsel), 'tv' = von der Seite
-const CAMS = ['team', 'action', 'tv'], CAMNAME = { team: 'Mein Team', action: '2K-Stil', tv: 'TV' };
+const CAMS = ['team'];   // feste Kamera: immer in die eigene Angriffsrichtung, nicht umstellbar
 const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team', replay: true };
-const adopt = o => { if (!o) return; const keepCam = o.v === 3; Object.assign(cfg, o, keepCam ? null : { cam: 'team' }); cfg.v = 3; if (!CAMS.includes(cfg.cam)) cfg.cam = 'team'; };
+const adopt = o => { if (!o) return; const keepCam = o.v === 3; Object.assign(cfg, o, keepCam ? null : { cam: 'team' }); cfg.v = 3; cfg.cam = 'team'; };
 try { adopt(JSON.parse(localStorage.getItem('hba-cfg3') || localStorage.getItem('hba-cfg2') || 'null')); } catch (e) {}
 const save = () => { try { localStorage.setItem('hba-cfg3', JSON.stringify(cfg)); } catch (e) {} };
 
@@ -47,7 +47,7 @@ let howBack = 'hub';
 
 function segs() {
   const set = (id, v) => { for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
-  set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-cam', cfg.cam); set('#o-snd', cfg.sound ? 1 : 0); set('#o-rep', cfg.replay ? 1 : 0);
+  set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-snd', cfg.sound ? 1 : 0); set('#o-rep', cfg.replay ? 1 : 0);
 }
 
 function renderHub() {
@@ -175,7 +175,7 @@ function onEvent(e) {
       // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
       if (e.perfect && e.team === view.me) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
       break;
-    case 'tackleFail': if (e.team === view.me && e.early && hintN++ < 5) toast('Warte, bis er prellt', 900); break;
+    case 'tackleFail': if (e.team === view.me && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
     case 'goal': {
       audio.goal();
       const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
@@ -191,7 +191,7 @@ function onEvent(e) {
     case 'block': audio.save(); toast('Block!'); break;
     case 'steal': audio.catch(); toast(e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
     case 'passive': audio.whistle(); toast('Zeitspiel'); break;
-    case 'restart': toast(e.kind === 'gk' ? 'Abwurf ' + S.teams[e.team].abbr : 'Einwurf ' + S.teams[e.team].abbr, 900); break;
+    case 'restart': toast(e.kind === 'gk' ? (e.team === view.me ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && e.team === view.me ? 1600 : 900); break;
     case 'horn': audio.horn(); break;
   }
 }
@@ -284,14 +284,13 @@ function boot(data) {
   click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
   const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
   seg('#o-diff', v => cfg.diff = v); seg('#o-diff2', v => cfg.diff = v); seg('#o-len', v => cfg.len = +v);
-  seg('#o-cam', v => { cfg.cam = v; view.cam = v; }); seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); }); seg('#o-rep', v => { cfg.replay = v === '1'; });
+  seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); }); seg('#o-rep', v => { cfg.replay = v === '1'; });
   $('#replay').addEventListener('pointerdown', endReplay);
   const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
-  const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; $('#p-cam').textContent = 'Kamera: ' + CAMNAME[cfg.cam]; };
+  const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; };
   $('#pausebtn').addEventListener('click', pause);
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
-  click('#p-cam', () => { cfg.cam = CAMS[(CAMS.indexOf(cfg.cam) + 1) % CAMS.length]; view.cam = cfg.cam; save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
   click('#p-quit', () => { startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {

@@ -147,7 +147,7 @@ function giveBall(S, p) {
   if (p.gk) p.hold = rnd(0.7, 1.1);
   if (prev !== p.team) { S.poss = p.team; S.shotClock = 0; S.warned = false; }
   const t = p.team, o = 1 - t;
-  if (S.human[t] && !p.gk) S.ctrl[t] = p.id;
+  if (S.human[t]) S.ctrl[t] = p.id;
   if (S.human[o]) {
     const c = S.players[S.ctrl[o]];
     if (c.lunge <= 0 && (prev !== p.team || hyp(c.x - p.x, c.y - p.y) > 5)) { const n = bestDefender(S, o, p.x, p.y, -1); if (n) S.ctrl[o] = n.id; }
@@ -267,14 +267,14 @@ function releaseShot(S, p) {
 
 // Herausspielen des Balls. Entscheidend ist der Moment: Beim Prellen ist der Ball frei (c.open), dann klappt es fast sicher.
 // Wird der Ball getragen, ist er gesichert. Ein Foul gibt es nicht, ein Fehlgriff kostet nur Zeit.
-function tryTackle(S, d, c, run) {
+function tryTackle(S, d, c, run, auto) {
   d.armT = 0.25; d.swipe = 0.3;
   const humanCtrl = S.human[d.team] && S.ctrl[d.team] === d.id;
   d.cool = humanCtrl ? 0.8 : 1.0; d.lunge = 0; d.lungeTo = -1;
   // von vorn (zwischen Ballführer und eigenem Tor) klappt es besser als von hinten
   const gx = ownGX(d.team), front = hyp(d.x - gx, d.y - GC) < hyp(c.x - gx, c.y - GC);
   let ch;
-  if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1);
+  if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1) * (auto ? 0.72 : 1);
   else ch = S.tp[d.team].tackle * (c.open ? 1.6 : c.drib ? 1 : 0.6);
   if (Math.random() < ch) {
     c.stun = 0.45; c.charge = 0; c.charging = false;
@@ -355,7 +355,7 @@ function selectPassTarget(S, p, mx, my) {
 function human(S, t, I, dt) {
   const prev = S.prevIn[t], B = S.buf[t], A = I.a && !prev.a, Bdn = I.b && !prev.b, Bup = !I.b && prev.b, Cdn = I.c && !prev.c;
   const b = S.ball, holder = b.state === 'held' ? S.players[b.holder] : null;
-  if (holder && holder.team === t && !holder.gk && S.ctrl[t] !== holder.id) S.ctrl[t] = holder.id;
+  if (holder && holder.team === t && S.ctrl[t] !== holder.id) S.ctrl[t] = holder.id;
   // freier Ball: einmal von selbst auf den nächsten Spieler wechseln, danach mit der Wechsel-Taste
   if (b.state === 'loose' && (A || !b.sw[t])) { b.sw[t] = true; const n = nearestField(S, t, b.x, b.y, -1); if (n) S.ctrl[t] = n.id; }
   // Tastendruck kurz merken: wer Pass oder Wurf drückt, während der Ball noch zu ihm fliegt, spielt direkt weiter
@@ -366,7 +366,7 @@ function human(S, t, I, dt) {
   const free = !(p.stun > 0 || p.jumpT > 0 || p.shot || p.feint > 0);
   const oppHas = !!holder && holder.team !== t;
   if (p.stam < 0.04) p.tired = true; else if (p.stam > 0.3) p.tired = false;
-  p.sprint = free && !!I.s && m > 0.6 && !p.tired;
+  p.sprint = free && !!I.s && m > 0.6 && !p.tired && !p.gk;
   S.idle[t] = m > 0.12 ? 0 : S.idle[t] + dt;
   if (free) {
     const lt = p.lunge > 0 && p.lungeTo >= 0 ? S.players[p.lungeTo] : null;
@@ -375,6 +375,10 @@ function human(S, t, I, dt) {
       const dx = lt.x - p.x, dy = lt.y - p.y, d = hyp(dx, dy) || 1;
       p.vx = dx / d * 9.4; p.vy = dy / d * 9.4;
       if (d < 1.55 && lt.protect <= 0 && !lt.shot) tryTackle(S, p, lt, true);
+    } else if (I.b && oppHas && !holder.gk && !holder.shot && p.lunge <= 0 && hyp(holder.x - p.x, holder.y - p.y) < 6) {
+      // Zugriff gehalten: der Spieler deckt den Ballführer von selbst, immer zwischen Ball und Tor. Der Stick lenkt mit.
+      const gx = ownGX(t), dx = gx - holder.x, dy = GC - holder.y, d = hyp(dx, dy) || 1;
+      moveTo(p, holder.x + dx / d * 1.15 + holder.vx * 0.12 + I.mx * 0.8, holder.y + dy / d * 1.15 + holder.vy * 0.12 + I.my * 0.8, 6.3 * S.tp[t].spd, dt, 16);
     } else if (b.state === 'pass' && b.target === p.id && m < 0.25) {
       // Pass unterwegs und Stick losgelassen: der Empfänger läuft dem Ball entgegen
       moveTo(p, b.tx, b.ty, 6.2 * S.tp[t].spd, dt, 14);
@@ -382,7 +386,7 @@ function human(S, t, I, dt) {
       // Stick losgelassen: der Spieler rückt von selbst zurück in den Abwehrverbund
       const sl = defendSlot(S, p); moveTo(p, sl.x, sl.y, 4.8, dt);
     } else {
-      let spd = (holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
+      let spd = (p.gk ? 3.4 : holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
       if (p.lunge > 0) spd *= 1.5;
       const tx = I.mx * spd, ty = I.my * spd;
       // Anlaufen zügig, Abstoppen und Umdrehen noch zügiger
@@ -408,8 +412,8 @@ function human(S, t, I, dt) {
       }
     } else if (!p.shot && p.feint <= 0) {
       if (S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
-      else if (I.b && S.t - B.b < 0.4) { B.b = -9; startShot(S, p, GC, 0.5, true); }
-      else if (S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
+      else if (!p.gk && I.b && S.t - B.b < 0.4) { B.b = -9; startShot(S, p, GC, 0.5, true); }
+      else if (!p.gk && S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
     }
   } else {
     // läuft der gesteuerte Spieler dem Angriff nur hinterher, übernimmt automatisch ein Abwehrspieler vor dem Ball
@@ -422,11 +426,12 @@ function human(S, t, I, dt) {
         if (n) { S.ctrl[t] = n.id; p.lunge = 0; }
       }
       if (Cdn && free && p.cool <= 0) { p.blockT = 0.6; p.cool = 0.7; ev(S, 'jumpblock', { id: p.id }); }
-      else if (Bdn && free && p.cool <= 0 && holder && !holder.gk) {
-        const d = hyp(holder.x - p.x, holder.y - p.y);
-        if (d < 1.7 && holder.protect <= 0 && !holder.shot) tryTackle(S, p, holder);
-        else if (d < 4.5) { p.lunge = 0.34; p.lungeTo = holder.id; p.cool = 0.55; holder.react = true; ev(S, 'lunge', { id: p.id }); }
-        else { p.lunge = 0.22; p.lungeTo = -1; p.cool = 0.4; }
+      else if ((Bdn || I.b) && free && p.cool <= 0 && holder && !holder.gk) {
+        const d = hyp(holder.x - p.x, holder.y - p.y), ok = d < 1.7 && holder.protect <= 0 && !holder.shot;
+        if (ok && holder.open) tryTackle(S, p, holder, false, !Bdn);   // Ball ist frei: zugreifen. Genau getippt ist sicherer als nur gehalten.
+        else if (Bdn && ok) { p.cool = 0.45; ev(S, 'tackleFail', { id: p.id, team: t, early: true }); }
+        else if (Bdn && d < 4.5) { p.lunge = 0.34; p.lungeTo = holder.id; p.cool = 0.55; holder.react = true; ev(S, 'lunge', { id: p.id }); }
+        else if (Bdn) { p.lunge = 0.22; p.lungeTo = -1; p.cool = 0.4; }
       }
     }
   }
@@ -508,16 +513,21 @@ function aiField(S, p, dt) {
     moveTo(p, s.x, s.y, (far ? 6.4 : 5.2) * tp.spd, dt);
     return;
   }
-  // Abwehr
+  // Abwehr: 6:0 an der Kreislinie, die Reihe verschiebt zur Ballseite. Nur der Spieler, in dessen Zone der Ballführer steht,
+  // tritt heraus, und auch er höchstens bis kurz vor die Neun-Meter-Linie. So bleibt die Formation geschlossen.
   const s = defendSlot(S, p);
   let tx = s.x, ty = s.y;
   const c = holder && holder.team !== t && !holder.gk ? holder : null;
   if (c) {
     const gx = ownGX(t), dGoal = cdist(c.x, c.y, gx), dist = hyp(c.x - p.x, c.y - p.y);
-    if (S.presser[t] === p.id && dGoal < 12) {
-      const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = S.human[t] ? 1.5 : 1.05;
+    if (S.presser[t] === p.id && dGoal < 11.5) {
+      const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = S.human[t] ? 1.4 : 1.05;
       tx = c.x + dx / d * gap; ty = c.y + dy / d * gap;
+      const over = cdist(tx, ty, gx) - 8.6; if (over > 0) { tx += dx / d * over; ty += dy / d * over; }
       if (S.phase === 'play' && dist < 1.45 && p.cool <= 0 && c.protect <= 0 && !c.shot && Math.random() < dt / tp.tackleEvery * (S.human[t] ? 0.45 : 1)) tryTackle(S, p, c);
+    } else if (dGoal < 11.5) {
+      // die Nachbarn rücken etwas zum Ball ein und schließen die Lücke
+      ty += clamp(c.y - ty, -0.9, 0.9) * 0.6;
     }
     if (c.shot && p.blockT <= 0 && dist < 3 && Math.random() < dt * tp.blockReact) {
       const ux = gx - c.x, uy = GC - c.y, d = hyp(ux, uy) || 1;
@@ -525,7 +535,7 @@ function aiField(S, p, dt) {
       if (perp < 1.1) p.blockT = 0.55;
     }
   }
-  moveTo(p, tx, ty, 6.2 * tp.spd, dt);
+  moveTo(p, tx, ty, (hyp(tx - p.x, ty - p.y) > 6 ? 6.8 : 6.2) * tp.spd, dt);
 }
 
 function gkThrow(S, g) {
@@ -548,6 +558,7 @@ function aiGK(S, g, dt) {
   const hs = b.state === 'held' ? S.players[b.holder] : null;
   g.ready = !!(hs && hs.team !== t && !hs.gk && (hs.shot || cdist(hs.x, hs.y, gx) < 9.5));
   if (b.state === 'held' && b.holder === g.id) {
+    if (S.human[t]) return;   // der Mensch steuert seinen Torwart selbst und wirft ab, wann er will
     g.vx *= 0.8; g.vy *= 0.8;
     if (S.phase === 'play') { g.hold -= dt; if (g.hold <= 0) gkThrow(S, g); }
     return;
@@ -738,7 +749,7 @@ export function step(S, dt, inputs) {
     const c = S.human[t] ? S.ctrl[t] : -1;
     if (holder && holder.team !== t && !holder.gk) {
       const hc = c >= 0 ? S.players[c] : null;
-      if (!hc || hyp(hc.x - holder.x, hc.y - holder.y) > 3) { const n = nearestField(S, t, holder.x, holder.y, c); if (n) S.presser[t] = n.id; }
+      if (!hc || hyp(hc.x - holder.x, hc.y - holder.y) > 3) { let n = null, bs = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c) { const v = Math.abs(defendSlot(S, q).y - holder.y) + hyp(q.x - holder.x, q.y - holder.y) * 0.15; if (v < bs) { bs = v; n = q; } } if (n) S.presser[t] = n.id; }
     }
     if (b.state === 'loose') { const n = nearestField(S, t, b.x, b.y, c); if (n) S.chaser[t] = n.id; }
   }

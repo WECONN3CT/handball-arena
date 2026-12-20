@@ -206,7 +206,7 @@ h1,h2,h3,p{margin:0}
       <button class="tile main" id="t-play"><span class="k">Schnelles Spiel</span><span class="mu"><span id="hub-c0"></span><i>VS</i><span id="hub-c1"></span></span><strong id="hub-mu"></strong><em>Teams wählen</em></button>
       <div class="col">
         <button class="tile" id="t-how"><span class="k">Würfe, Finte, Ball abnehmen</span><strong>Steuerung</strong></button>
-        <button class="tile" id="t-set"><span class="k">Kamera · Ton · Gegner</span><strong>Einstellungen</strong></button>
+        <button class="tile" id="t-set"><span class="k">Ton · Gegner · Wiederholung</span><strong>Einstellungen</strong></button>
       </div>
       <div class="col">
         <div class="tile off"><span class="k">Folgt als Nächstes</span><strong>Online-Duell</strong></div>
@@ -238,18 +238,16 @@ h1,h2,h3,p{margin:0}
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Zum Spieler am Ball wechseln</span>
-      <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Ball herausspielen: drücken, wenn der Gegner prellt und die Taste grün leuchtet.</span>
+      <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Halten: dein Spieler deckt den Ballführer und greift zu, sobald der Ball frei ist. Im grünen Moment tippen ist sicherer.</span>
       <b>Finte · Block</b><span>Schritt zur Seite. Direkt danach Wurf: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
-    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
+    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
   <section class="screen veil center" id="settings">
     <h2>Einstellungen</h2>
     <div class="set">
-      <div class="seg">Kamera <div id="o-cam"><button data-v="team">Mein Team</button><button data-v="action">2K-Stil</button><button data-v="tv">TV</button></div></div>
-      <p class="fine" style="max-width:34em;text-align:left">Mein Team: Blick immer in deine Angriffsrichtung, in der Abwehr kommt der Gegner auf dich zu. 2K-Stil: hinter der Mannschaft mit Ball, schwenkt bei Ballwechsel. TV: von der Seite.</p>
       <div class="seg">Wiederholung <div id="o-rep"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
       <div class="seg">Ton <div id="o-snd"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
       <div class="seg">Gegner <div id="o-diff2"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
@@ -266,7 +264,7 @@ h1,h2,h3,p{margin:0}
 
   <section class="screen veil center" id="pause">
     <h2>Pause</h2>
-    <div class="row"><button class="go" id="p-go">Weiter</button><button class="go ghost" id="p-cam">Kamera</button><button class="go ghost" id="p-snd">Ton</button><button class="go ghost" id="p-how">Steuerung</button><button class="go ghost" id="p-quit">Zum Menü</button></div>
+    <div class="row"><button class="go" id="p-go">Weiter</button><button class="go ghost" id="p-snd">Ton</button><button class="go ghost" id="p-how">Steuerung</button><button class="go ghost" id="p-quit">Zum Menü</button></div>
   </section>
 
   <section class="screen veil center" id="report">
@@ -277,6 +275,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>
