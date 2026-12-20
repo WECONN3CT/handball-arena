@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=21';
-import { Arena, athleteReady } from './render.js?v=21';
-import { emblem } from './logo.js?v=21';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=21';
-import { createInput } from './input.js?v=21';
-import { audio } from './audio.js?v=21';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=22';
+import { Arena, athleteReady } from './render.js?v=22';
+import { emblem } from './logo.js?v=22';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=22';
+import { createInput } from './input.js?v=22';
+import { audio } from './audio.js?v=22';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -12,16 +12,20 @@ const app = $('#app');
 const byId = id => TEAMS.find(t => t.id === id);
 // Kamera: 'team' = immer in die eigene Angriffsrichtung, 'action' = 2K-Stil (schwenkt bei Ballwechsel), 'tv' = von der Seite
 const CAMS = ['team'];   // feste Kamera: immer in die eigene Angriffsrichtung, nicht umstellbar
-const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team', replay: true };
+const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team', replay: true, two: false, seat: '' };
 const adopt = o => { if (!o) return; const keepCam = o.v === 3; Object.assign(cfg, o, keepCam ? null : { cam: 'team' }); cfg.v = 3; cfg.cam = 'team'; };
 try { adopt(JSON.parse(localStorage.getItem('hba-cfg3') || localStorage.getItem('hba-cfg2') || 'null')); } catch (e) {}
 const save = () => { try { localStorage.setItem('hba-cfg3', JSON.stringify(cfg)); } catch (e) {} };
 
 let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc = 0, last = 0, seenHow = false;
 const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
+let input2 = null; const padEls = [], hudLast = [{}, {}];
+// zu zweit an einem Gerät (nicht im Pokal)
+const duo = () => view.human[0] && view.human[1];
+const mine = t => view.human[t];
 // Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
 let timeScale = 1, slowEnd = 0, rec = [], rpWait = null, rp = null, hintN = 0;
-let clampAt = 0, endScene = null;
+let clampAt = 0, endScene = null, pauseFn = null, startWas = false;
 const snap = S => ({ t: S.t, phase: S.phase, poss: S.poss, goalTeam: S.goalTeam, ctrl: S.ctrl.slice(), lastScorer: S.lastScorer,
   players: S.players.map(p => Object.assign({}, p, { shot: p.shot ? Object.assign({}, p.shot) : null })),
   ball: Object.assign({}, S.ball, { shot: S.ball.shot ? Object.assign({}, S.ball.shot) : null }) });
@@ -37,7 +41,7 @@ function layout() {
   app.style.transform = rot ? `translate(${w}px,0) rotate(90deg)` : 'none';
   app.classList.toggle('rot', rot);
   app.style.fontSize = Math.max(10, Math.min(22, ah / 25, aw / 54)) + 'px';
-  if (input) input.state.rot = rot;
+  if (input) input.state.rot = input2.state.rot = rot;
   if (arena) arena.resize(aw, ah);
 }
 
@@ -49,6 +53,8 @@ let howBack = 'hub';
 
 function segs() {
   const set = (id, v) => { for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
+  set('#o-two', cfg.two ? 1 : 0); set('#o-seat', cfg.seat); $('#seg-seat').style.display = cfg.two ? '' : 'none'; $('#seg-diff').style.display = cfg.two ? 'none' : '';
+  { const k = $('#sd1').querySelector('.k'); if (k) k.textContent = cfg.two ? 'Spieler 2 · Gast' : 'Computer · Gast'; }
   set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-snd', cfg.sound ? 1 : 0); set('#o-rep', cfg.replay ? 1 : 0);
 }
 
@@ -125,9 +131,10 @@ function drawPreview(dt) {
 }
 
 // ---------------------------------------------------------------- Wechsel
-let subBack = 'pause', subSel = -1, tiredSaid = {};
+let subBack = 'pause', subSel = -1, tiredSaid = {}, subTeam = 0;
 function renderSubs() {
-  const t = view.me, on = $('#sub-on'), off = $('#sub-off'); on.textContent = ''; off.textContent = '';
+  const t = duo() ? subTeam : view.me; $('#sub-team').style.display = duo() ? '' : 'none'; $('#sub-team').textContent = S.teams[t].abbr + ' · Team wechseln';
+  const on = $('#sub-on'), off = $('#sub-off'); on.textContent = ''; off.textContent = '';
   on.append(el('h4', '', 'Auf dem Feld')); off.append(el('h4', '', 'Bank'));
   const row = (pos, q, cls) => { const b = el('button', 'srow ' + cls), i = el('i'), u = el('u', q.fit < 0.8 ? 'low' : q.fit < 0.9 ? 'mid' : ''); u.style.width = Math.round((q.fit - 0.6) / 0.4 * 100) + '%'; i.append(u); b.append(el('small', '', pos), el('small', '', q.num), el('b', '', q.name), el('em', '', q.ovr), i); return b; };
   for (let r = 0; r < 7; r++) {
@@ -152,7 +159,7 @@ function startAttract() {
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [false, false], diff: 'mittel', halfLen: 120 });
   view.human = [false, false]; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'attract'; paused = false; timeScale = 1; view.zoom = 1; rpWait = null; endReplay();
-  app.classList.remove('playing'); if (input) input.state.enabled = false;
+  app.classList.remove('playing'); if (input) input.state.enabled = input2.state.enabled = false;
 }
 
 // ---------------------------------------------------------------- Vorspann
@@ -212,15 +219,17 @@ function startMatch() {
   endIntro(true); endScene = null; arena.cine = null; tiredSaid = {};
   const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
-  S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
-  view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
+  const two = cfg.two && !ctx, face = two && cfg.seat === 'face';
+  S = createMatch({ teams: [a, b], human: [true, two], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
+  view.human = [true, two]; view.me = 0; view.cam = two ? (face ? 'top' : 'tv') : cfg.cam;
+  app.classList.toggle('two', two); app.classList.toggle('face', face); input.state.two = input2.state.two = two; hudLast[0] = {}; hudLast[1] = {}; subTeam = 0; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
   // Einlauf: Kamerafahrt aus der Totalen, dazu die Paarung als Einblendung
   arena.intro = 3.8; S.phaseT = 4.0;
   { const v = $('#vs'); $('#vs-a').textContent = a.name; $('#vs-b').textContent = b.name; v.classList.remove('on'); void v.offsetWidth; v.classList.add('on'); }
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
   $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr; $('#cr0').innerHTML = crest(a, 22); $('#cr1').innerHTML = crest(b, 22);
-  input.reset(); input.state.enabled = true;
+  input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true;
   app.classList.add('playing'); show(null);
   audio.start(); audio.setOn(cfg.sound);
   if (!seenHow) { seenHow = true; howBack = 'game'; paused = true; show('howto'); }
@@ -228,7 +237,7 @@ function startMatch() {
 
 function report(end) {
   const st = S.stats, pc = Math.round(st.poss[0] / (st.poss[0] + st.poss[1]) * 100);
-  $('#r-kick').textContent = end ? (S.score[0] > S.score[1] ? 'Abpfiff · Sieg' : S.score[0] < S.score[1] ? 'Abpfiff · Niederlage' : 'Abpfiff · Unentschieden') : 'Halbzeit';
+  $('#r-kick').textContent = end ? (S.score[0] === S.score[1] ? 'Abpfiff · Unentschieden' : duo() ? 'Abpfiff · ' + S.teams[S.score[0] > S.score[1] ? 0 : 1].name + ' gewinnt' : S.score[0] > S.score[1] ? 'Abpfiff · Sieg' : 'Abpfiff · Niederlage') : 'Halbzeit';
   $('#r-n0').textContent = S.teams[0].name; $('#r-n1').textContent = S.teams[1].name; $('#r-sc').textContent = S.score[0] + ':' + S.score[1];
   const q = t => (st.shots[t] ? Math.round(S.score[t] / st.shots[t] * 100) : 0) + ' %';
   const rows = [[st.shots[0], 'Würfe', st.shots[1]], [q(0), 'Wurfquote', q(1)], [st.saves[0], 'Paraden', st.saves[1]], [st.steals[0], 'Ballgewinne', st.steals[1]], [st.passes[0], 'Pässe', st.passes[1]], [pc + ' %', 'Ballbesitz', (100 - pc) + ' %']];
@@ -293,42 +302,42 @@ function onEvent(e) {
   switch (e.type) {
     case 'whistle': audio.whistle(e.soft); break;
     case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
-    case 'pass': audio.pass(); if (e.run && e.team === view.me) toast('In den Lauf!', 700); break;
-    case 'double': if (e.team === view.me) toast('Doppeln!', 700); break;
+    case 'pass': audio.pass(); if (e.run && mine(e.team)) toast('In den Lauf!', 700); break;
+    case 'double': if (mine(e.team)) toast('Doppeln!', 700); break;
     case 'foul': audio.whistle(); break;
     case 'sub': arena.refig(S, e.id); if (mode === 'match') toast('Wechsel ' + S.teams[e.team].abbr + ': ' + e.inName + ' für ' + e.outName, 1300); break;
     case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
-    case 'penalty': setTimeout(() => toast((e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
-    case 'penaltyEnd': if (mode === 'match') toast(e.team === view.me ? e.name + ' ist zurück' : S.teams[e.team].abbr + ' wieder komplett', 1200); break;
+    case 'penalty': setTimeout(() => toast((duo() ? 'Zeitstrafe ' + S.teams[e.team].abbr + ': 2 Minuten für ' : e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
+    case 'penaltyEnd': if (mode === 'match') toast(e.team === view.me && !duo() ? e.name + ' ist zurück' : S.teams[e.team].abbr + ' wieder komplett', 1200); break;
     case 'catch': audio.catch(); break;
     case 'bounce': audio.bounce(); break;
     case 'feint': audio.feint(); break;
     case 'lunge': audio.feint(); break;
-    case 'bump': audio.catch(); if (e.team === view.me) toast('Gestoppt!', 700); break;
-    case 'fooled': toast(e.team === view.me ? (e.kind === 'over' ? 'Überzieher!' : 'Ausgetanzt!') : 'Ausgespielt', 800); break;
-    case 'clamp': if (e.team === view.me && performance.now() - clampAt > 4000) { clampAt = performance.now(); audio.catch(); toast('Zugemacht!', 700); } break;
-    case 'timing': if (e.team === view.me) timing(e); break;
+    case 'bump': audio.catch(); if (mine(e.team)) toast('Gestoppt!', 700); break;
+    case 'fooled': toast(mine(e.team) ? (e.kind === 'over' ? 'Überzieher!' : 'Ausgetanzt!') : 'Ausgespielt', 800); break;
+    case 'clamp': if (mine(e.team) && performance.now() - clampAt > 4000) { clampAt = performance.now(); audio.catch(); toast('Zugemacht!', 700); } break;
+    case 'timing': if (mine(e.team)) timing(e); break;
     case 'shot': audio.shot(); audio.ooh();
       // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
-      if (e.perfect && e.team === view.me) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
+      if (e.perfect && mine(e.team)) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
       break;
-    case 'tackleFail': if (e.team === view.me && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
+    case 'tackleFail': if (mine(e.team) && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
     case 'goal': {
-      audio.goal(); audio.net(); if (e.team === view.me) audio.fanfare();
+      audio.goal(); audio.net(); if (mine(e.team)) audio.fanfare();
       const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
       b.style.setProperty('--bc', light ? '#14161b' : k.main); b.style.setProperty('--bt', k.main === '#f6c915' || k.main === '#ffd500' || k.main === '#ffd200' ? '#111' : '#fff');
       $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
       b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
       try { navigator.vibrate && navigator.vibrate(e.team === view.me ? [40, 40, 120] : 60); } catch (_) {}
-      if (e.team === view.me && cfg.replay && e.name !== 'Eigentor') rpWait = { goalT: S.t, f: view.me === 0 ? 1 : -1, side: S.ball.y > 10 ? 1 : -1 };
+      if (mine(e.team) && cfg.replay && e.name !== 'Eigentor') rpWait = { goalT: S.t, f: e.team === 0 ? 1 : -1, side: S.ball.y > 10 ? 1 : -1 };
       break;
     }
     case 'save': audio.save(); toast('Parade ' + e.name + '!'); break;
     case 'post': audio.post(); toast('Pfosten!'); break;
     case 'block': audio.save(); toast('Block!'); break;
-    case 'steal': audio.catch(); toast(e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
+    case 'steal': audio.catch(); toast(duo() ? S.teams[e.team].abbr + ': ' + (e.icept ? 'Abgefangen!' : 'Ballgewinn!') : e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
     case 'passive': audio.whistle(); toast('Zeitspiel'); break;
-    case 'restart': toast(e.kind === 'gk' ? (e.team === view.me ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && e.team === view.me ? 1600 : 900); break;
+    case 'restart': toast(e.kind === 'gk' ? (mine(e.team) ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && mine(e.team) ? 1600 : 900); break;
     case 'horn': audio.horn(); break;
   }
 }
@@ -364,9 +373,9 @@ function frame(now) {
   if (S && !paused) {
     crowdBeat(dt);
     acc += dt; let n = 0;
-    if (mode === 'match') view.held = input.held();
+    if (mode === 'match') { view.held = input.held(); const st = input.start() || input2.start(); if (st && !startWas && pauseFn) pauseFn(); startWas = st; }
     while (acc >= STEP - 1e-6 && n++ < 5) {
-      const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), null] : null;
+      const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), view.human[1] ? input2.read(arena.fx, arena.fz) : null] : null;
       if (inp) view.aim = inp[0].my;
       step(S, STEP, inp);
       if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
@@ -382,7 +391,7 @@ function frame(now) {
       if (mode === 'attract') { if (S.phase === 'half') nextHalf(S); else if (S.phase === 'end') { startAttract(); break; } }
       else if (S.phase === 'half' || S.phase === 'end') {
         // Halbzeit und Abpfiff: kurze Szene, die Kamera geht nah an den besten Werfer des führenden Teams, dann kommt der Bericht
-        rpWait = null; paused = true; input.state.enabled = false;
+        rpWait = null; paused = true; input.state.enabled = input2.state.enabled = false;
         const lead = S.score[0] === S.score[1] ? view.me : S.score[0] > S.score[1] ? 0 : 1, cnt = {};
         for (const s of S.scorers) if (s.team === lead) cnt[s.num] = (cnt[s.num] || 0) + 1;
         const cand = S.players.filter(p => p.team === lead && !p.gk && !(p.out > 0)).sort((x, y) => (cnt[y.num] || 0) - (cnt[x.num] || 0));
@@ -407,27 +416,31 @@ function frame(now) {
 
 const lastPen = ['', ''];
 let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null, lastHot = -1, lastGk = null;
+// Tasten, Wurfanzeige und Sprintring einer Steuerfläche (k) für das Team t
+function padHud(t, k) {
+  const P = padEls[k], Lh = hudLast[k], p = S.players[S.ctrl[t]], b = S.ball;
+  const atk = S.poss === t && b.state !== 'loose';
+  if (atk !== Lh.atk) { Lh.atk = atk; P.el.classList.toggle('def', !atk); }
+  const gkc = p.gk && b.state === 'held' && b.holder === p.id; if (gkc !== Lh.gk) { Lh.gk = gkc; P.el.classList.toggle('gk', gkc); }
+  const hot = atk || !arena.steal2 ? 0 : arena.steal2[t]; if (hot !== Lh.hot) { Lh.hot = hot; P.bb.classList.toggle('hot', hot === 3); P.bb.classList.toggle('near', hot === 2); }
+  const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
+  if (fill !== Lh.fill || atk !== Lh.atk2) { Lh.fill = fill; Lh.atk2 = atk; P.fill.setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); P.zone.setAttribute('opacity', atk ? 1 : 0); }
+  const stam = Math.round(p.stam * 100); if (stam !== Lh.stam) { Lh.stam = stam; P.base.style.setProperty('--s', stam); }
+  if (p.tired !== Lh.tired) { Lh.tired = p.tired; P.base.classList.toggle('tired', !!p.tired); }
+}
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
-  const p = S.players[S.ctrl[0]], b = S.ball;
-  const atk = S.poss === 0 && b.state !== 'loose';
-  if (atk !== lastAtk) { lastAtk = atk; $('#pad').classList.toggle('def', !atk); }
-  const gkc = p.gk && b.state === 'held' && b.holder === p.id; if (gkc !== lastGk) { lastGk = gkc; $('#pad').classList.toggle('gk', gkc); }
-  const hot = atk ? 0 : arena.stealState; if (hot !== lastHot) { lastHot = hot; const bb = $('#btn-b'); bb.classList.toggle('hot', hot === 3); bb.classList.toggle('near', hot === 2); }
-  const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
-  if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
-  const stam = Math.round(p.stam * 100); if (stam !== lastStam) { lastStam = stam; $('#stickbase').style.setProperty('--s', stam); }
-  if (p.tired !== lastTired) { lastTired = p.tired; $('#stickbase').classList.toggle('tired', !!p.tired); }
+  padHud(0, 0); if (view.human[1]) padHud(1, 1);
   // Hinweis, wenn ein eigener Feldspieler müde wird
-  if (mode === 'match' && view.human[view.me]) for (let r = 0; r < 6; r++) { const q = S.players[view.me * 7 + r]; if (q.fit < 0.8 && !tiredSaid[q.name]) { tiredSaid[q.name] = 1; toast(q.name + ' ist müde. Pause: Wechsel', 1800); break; } }
+  if (mode === 'match') for (let r = 0; r < 12; r++) { const tm = r < 6 ? 0 : 1; if (!view.human[tm]) continue; const q = S.players[tm * 7 + r % 6]; if (q.fit < 0.8 && !tiredSaid[q.name]) { tiredSaid[q.name] = 1; toast(q.name + ' ist müde. Pause: Wechsel', 1800); break; } }
   // Zeitstrafen: Restzeit in Spielminuten unter dem Vereinskürzel
   for (let t = 0; t < 2; t++) {
     let rest = 0, n = 0; for (const q of S.players) if (q.team === t && q.out > 0) { n++; rest = Math.max(rest, q.out / q.outDur * 120); }
     const txt = n ? (n > 1 ? '2× ' : '') + '2 MIN ' + Math.floor(rest / 60) + ':' + String(Math.floor(rest % 60)).padStart(2, '0') : '';
     if (txt !== lastPen[t]) { lastPen[t] = txt; const e = $('#pen' + t); e.textContent = txt; e.classList.toggle('on', !!txt); }
   }
-  $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && S.poss === 0);
+  $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && mine(S.poss));
   if (toastT && now > toastT) { toastT = 0; $('#toast').classList.remove('on'); }
 }
 
@@ -441,7 +454,11 @@ function boot(data) {
   if (boot.done) return; boot.done = true;
   if (data && data.cfg) adopt(data.cfg);
   if (!byId(cfg.home)) cfg.home = 'thw'; if (!byId(cfg.away) || cfg.away === cfg.home) cfg.away = cfg.home === 'scm' ? 'fbe' : 'scm';
-  arena = new Arena($('#gl')); input = createInput(app);
+  arena = new Arena($('#gl'));
+  // zweite Steuerfläche für Spieler 2: Kopie der ersten, um 180 Grad gedreht (für zwei, die sich gegenübersitzen)
+  { const p1 = $('#pad'), p2 = p1.cloneNode(true); p2.id = 'pad2'; p1.after(p2); input = createInput(app, p1, 0); input2 = createInput(app, p2, 1);
+    for (const el of [p1, p2]) padEls.push({ el, bb: el.querySelector('#btn-b'), fill: el.querySelector('#m-fill'), zone: el.querySelector('#m-zone'), base: el.querySelector('#stickbase') }); }
+  if (!cfg.seat) cfg.seat = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'face' : 'side';
   layout(); window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 250));
   startAttract(); renderHub(); segs();
   $('#hub-em').innerHTML = emblem(); $('#intro-em').innerHTML = emblem();
@@ -475,20 +492,23 @@ function boot(data) {
   click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
   const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
   seg('#o-diff', v => cfg.diff = v); seg('#o-diff2', v => cfg.diff = v); seg('#o-len', v => cfg.len = +v);
+  seg('#o-two', v => { cfg.two = v === '1'; renderSelect(); }); seg('#o-seat', v => cfg.seat = v);
   seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); }); seg('#o-rep', v => { cfg.replay = v === '1'; });
   $('#replay').addEventListener('pointerdown', endReplay);
-  const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
+  const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = input2.state.enabled = false; pauseLabels(); show('pause'); };
   const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; };
   $('#pausebtn').addEventListener('click', pause);
-  click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });
+  click('#p-go', () => { paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
   click('#p-sub', () => { subBack = 'pause'; subSel = -1; renderSubs(); show('subs'); });
   click('#r-sub', () => { subBack = 'report'; subSel = -1; renderSubs(); show('subs'); });
   click('#sub-back', () => show(subBack));
+  click('#sub-team', () => { subTeam = 1 - subTeam; subSel = -1; renderSubs(); });
+  pauseFn = pause;
   click('#p-quit', () => { ctx = null; startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
-    if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input.state.enabled = true; show(null); }
+    if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); }
     else if (ctx && S.score[0] !== S.score[1]) { cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderCup(); show('cup'); }
     else startMatch();
   });

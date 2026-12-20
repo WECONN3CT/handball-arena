@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=21';
-import { SIL, SIL_W } from './logo.js?v=21';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=22';
+import { SIL, SIL_W } from './logo.js?v=22';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -396,7 +396,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=21')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=22')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -745,13 +745,13 @@ export class Arena {
 
   buildRig() {
     const tm = new THREE.MeshStandardMaterial({ color: 0x1b1f28, roughness: 0.8 });
-    const lm = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lm = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.rigObjs = [];
     for (const z of [-9, 3]) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(50, 0.35, 0.35), tm); t.position.set(0, 17.5, z); this.scene.add(t);
+      const t = new THREE.Mesh(new THREE.BoxGeometry(50, 0.35, 0.35), tm); t.position.set(0, 17.5, z); this.scene.add(t); this.rigObjs.push(t);
       for (let x = -21; x <= 21; x += 6) {
-        const l = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.7), lm); l.position.set(x, 17.25, z); this.scene.add(l);
+        const l = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.7), lm); l.position.set(x, 17.25, z); this.scene.add(l); this.rigObjs.push(l);
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xcfe0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-        s.position.set(x, 17.2, z); s.scale.setScalar(5); this.scene.add(s);
+        s.position.set(x, 17.2, z); s.scale.setScalar(5); this.scene.add(s); this.rigObjs.push(s);
       }
     }
   }
@@ -935,7 +935,13 @@ export class Arena {
         st = d < 1.75 ? (hs.open ? 3 : 2) : d < 4.5 ? 1 : 0;
         if (st) { const r = this.stealRing; r.position.set(X(hs.x + hs.vx * ext), 0.024, Z(hs.y + hs.vy * ext)); r.material.color.setHex(st === 3 ? 0x39d98a : st === 2 ? 0xffd23a : 0xffffff); r.material.opacity = st === 3 ? 1 : st === 2 ? 0.8 : 0.3; const sc = st === 3 ? 1.15 + Math.sin(time * 22) * 0.12 : 1; r.scale.set(sc, sc, 1); }
       }
-      this.stealRing.visible = st > 0; this.stealState = st; }
+      this.stealRing.visible = st > 0; this.stealState = st;
+      if (!this.steal2) this.steal2 = [0, 0];
+      for (let t = 0; t < 2; t++) {
+        let s2 = 0;
+        if (view && view.human[t] && hs && hs.team !== t && !hs.gk && S.phase === 'play') { const c = S.players[S.ctrl[t]], d = Math.hypot(hs.x - c.x, hs.y - c.y); s2 = d < 1.75 ? (hs.open ? 3 : 2) : d < 4.5 ? 1 : 0; }
+        this.steal2[t] = s2;
+      } }
     // Zuschauer, Banden, Netz, Konfetti
     this.cheer = Math.max(0, this.cheer - dt);
     const amp = 0.035 + Math.min(1, this.cheer) * 0.24;
@@ -979,11 +985,19 @@ export class Arena {
       for (const n of this.nets) { if (n.op !== 0.55) { n.op = 0.55; for (const m of n.all) m.material.opacity = 0.55; } }
       return;
     }
-    const tv = view && view.cam === 'tv';
+    const tv = view && view.cam === 'tv', top = view && view.cam === 'top';
     const me = view ? (view.human[view.me] ? view.me : -1) : -1, team = view && view.cam === 'team' && me >= 0;
-    for (const o of this.nearObjs) o.visible = !tv;
+    for (const o of this.nearObjs) o.visible = !tv && !top;
+    if (this.rigObjs && this.rigTop !== !!top) { this.rigTop = !!top; for (const o of this.rigObjs) o.visible = !top; }
     let fade = 0;
-    if (tv) {
+    if (top) {
+      // Draufsicht für zwei, die sich gegenübersitzen: das ganze Feld steht still im Bild, beide sehen dasselbe (einer auf dem Kopf)
+      this.camX = 0; this.camZ = 0;
+      const asp = this.cam.aspect || 2, need = Math.max(11.6, 21.6 / asp), H = 34;
+      this.cam.fov = 2 * Math.atan(need / H) * 180 / Math.PI; this.cam.updateProjectionMatrix();
+      this.cam.position.set(sx, H + sy, 0.02); this.cam.lookAt(0, 0, 0);
+      this.fx = 0; this.fz = -1;
+    } else if (tv) {
       const lead = clamp(bx + b.vx * 0.25, -20, 20) * 0.8;
       this.camX += (clamp(lead, -10.5, 10.5) - this.camX) * Math.min(1, dt * 3.2);
       this.camZ += (bz - this.camZ) * Math.min(1, dt * 2.5);

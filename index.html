@@ -74,15 +74,19 @@ h1,h2,h3,p{margin:0}
 #replay.on{display:block}
 #replay span{position:absolute;left:calc(1em + var(--sl));top:.7em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;background:var(--hot);color:#fff;padding:.05em .6em}
 #replay small{position:absolute;left:50%;bottom:.9em;transform:translateX(-50%);font-weight:800;font-size:.7em;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
-#app:has(#replay.on) #pad,#app:has(#replay.on) #score,#app:has(#replay.on) #pausebtn{visibility:hidden}
-#pad.gk #btn-b,#pad.gk #btn-c{opacity:.22;pointer-events:none}
+#app:has(#replay.on) .padc,#app:has(#replay.on) #score,#app:has(#replay.on) #pausebtn{visibility:hidden}
+.padc.gk #btn-b,.padc.gk #btn-c{opacity:.22;pointer-events:none}
 #btn-b.near{border-color:rgba(255,210,58,1)}
 #btn-b.hot{color:#06080c;border-color:#39d98a;background:radial-gradient(circle at 50% 35%,#7dffb9,#39d98a 70%);box-shadow:0 0 0 .35em rgba(57,217,138,.35),0 0 1.6em rgba(57,217,138,.9);transform:scale(1.08)}
 #pausebtn i{width:.8em;height:.9em;border-left:.26em solid #fff;border-right:.26em solid #fff}
 
 /* ---------- Steuerung ---------- */
-#pad{position:absolute;inset:0;display:none;pointer-events:none} #pad>*{pointer-events:auto}
-#app.playing #pad{display:block}
+#pad2{transform:rotate(180deg)} #app.playing #pad2{display:none} #app.playing.two.face #pad2{display:block}
+#app.two.face #stickzone{top:54%;width:42%} #app.two.face .btn{font-size:.82em} #app.two.face #pausebtn{top:50%;margin-top:-1.25em;right:calc(.4em + var(--sr))}
+#app.two.face #toast{top:50%} #app.two #bug{display:none}
+#pad2 .btn{border-color:rgba(95,208,255,.9)} #pad2 #btn-b{color:#5fd0ff}
+.padc{position:absolute;inset:0;display:none;pointer-events:none} .padc>*{pointer-events:auto}
+#app.playing .padc{display:block}
 #stickzone{position:absolute;left:0;top:16%;bottom:0;width:48%}
 #stickbase{position:absolute;width:7.8em;height:7.8em;margin:-3.9em 0 0 -3.9em;border-radius:50%;left:calc(7.2em + var(--sl));top:calc(100% - 6em);pointer-events:none;opacity:.62;transition:opacity .15s;
   background:radial-gradient(circle,rgba(255,255,255,.03) 54%,rgba(255,255,255,.13) 56%,rgba(10,13,20,.34) 58%,rgba(10,13,20,.34) 96%,rgba(255,255,255,.5) 97%);box-shadow:0 .3em 1.2em rgba(0,0,0,.35)}
@@ -98,7 +102,7 @@ h1,h2,h3,p{margin:0}
 .btn b{font-family:var(--disp);font-weight:900;font-size:.72em;letter-spacing:.09em;text-transform:uppercase;line-height:1}
 .btn.down{transform:scale(.92);background:radial-gradient(circle at 50% 28%,rgba(255,255,255,.5),rgba(40,48,66,.7) 62%)}
 .btn .at,.btn .df{flex-direction:column;align-items:center;gap:.12em;pointer-events:none} .btn .at{display:flex} .btn .df{display:none}
-#pad.def .btn .df{display:flex} #pad.def .btn .at{display:none}
+.padc.def .btn .df{display:flex} .padc.def .btn .at{display:none}
 #btn-b{right:calc(1.3em + var(--sr));bottom:calc(1.3em + var(--sb));width:6.6em;height:6.6em;color:var(--sig);border-color:rgba(255,210,58,.9)}
 #btn-b svg.ic{width:2.3em;height:2.3em}
 #meter{position:absolute;left:-.5em;top:-.5em;width:calc(100% + 1em);height:calc(100% + 1em);transform:rotate(-90deg);pointer-events:none;stroke-width:5}
@@ -211,7 +215,7 @@ h1,h2,h3,p{margin:0}
     <div id="replay"><span>Wiederholung</span><small>Tippen zum Überspringen</small></div>
   </div>
 
-  <div id="pad">
+  <div id="pad" class="padc">
     <div id="stickzone"></div>
     <div id="stickbase"><div id="stickknob"></div></div>
     <button class="btn" id="btn-c" aria-label="Finte oder Block">
@@ -255,7 +259,9 @@ h1,h2,h3,p{margin:0}
       <aside class="pane" id="sheet"></aside>
     </div>
     <div class="opts">
-      <div class="seg">Gegner <div id="o-diff"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
+      <div class="seg">Modus <div id="o-two"><button data-v="0">Solo</button><button data-v="1">Zu zweit</button></div></div>
+      <div class="seg" id="seg-seat">Sitz <div id="o-seat"><button data-v="side">Nebeneinander</button><button data-v="face">Gegenüber</button></div></div>
+      <div class="seg" id="seg-diff">Gegner <div id="o-diff"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
       <div class="seg">Halbzeit <div id="o-len"><button data-v="90">1:30</button><button data-v="150">2:30</button><button data-v="240">4:00</button></div></div>
       <button class="go" id="s-go">Anwurf</button>
     </div>
@@ -270,7 +276,7 @@ h1,h2,h3,p{margin:0}
       <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
       <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf gleich danach: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
-    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
+    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
@@ -300,7 +306,7 @@ h1,h2,h3,p{margin:0}
   </section>
 
   <section class="screen veil" id="subs">
-    <div class="bar"><h2>Wechsel</h2><span class="k" id="sub-hint">Erst einen Spieler auf dem Feld antippen, dann einen von der Bank</span><button class="x" id="sub-back" style="margin-left:auto">Zurück</button></div>
+    <div class="bar"><h2>Wechsel</h2><span class="k" id="sub-hint">Erst einen Spieler auf dem Feld antippen, dann einen von der Bank</span><button class="x" id="sub-team" style="display:none;color:var(--sig)"></button><button class="x" id="sub-back" style="margin-left:auto">Zurück</button></div>
     <div class="sub2"><div class="pane" id="sub-on"></div><div class="pane" id="sub-off"></div></div>
   </section>
   <section class="screen veil center" id="pause">
@@ -316,6 +322,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=21"></script>
+<script type="module" src="js/main.js?v=22"></script>
 </body>
 </html>
