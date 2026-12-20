@@ -62,6 +62,7 @@ h1,h2,h3,p{margin:0}
 #replay span{position:absolute;left:calc(1em + var(--sl));top:.7em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;background:var(--hot);color:#fff;padding:.05em .6em}
 #replay small{position:absolute;left:50%;bottom:.9em;transform:translateX(-50%);font-weight:800;font-size:.7em;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
 #app:has(#replay.on) #pad,#app:has(#replay.on) #score,#app:has(#replay.on) #pausebtn{visibility:hidden}
+#pad.gk #btn-b,#pad.gk #btn-c{opacity:.22;pointer-events:none}
 #btn-b.near{border-color:rgba(255,210,58,1)}
 #btn-b.hot{color:#06080c;border-color:#39d98a;background:radial-gradient(circle at 50% 35%,#7dffb9,#39d98a 70%);box-shadow:0 0 0 .35em rgba(57,217,138,.35),0 0 1.6em rgba(57,217,138,.9);transform:scale(1.08)}
 #pausebtn i{width:.8em;height:.9em;border-left:.26em solid #fff;border-right:.26em solid #fff}
@@ -275,6 +276,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=6"></script>
+<script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=6';
-import { Arena } from './render.js?v=6';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=6';
-import { createInput } from './input.js?v=6';
-import { audio } from './audio.js?v=6';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=7';
+import { Arena } from './render.js?v=7';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=7';
+import { createInput } from './input.js?v=7';
+import { audio } from './audio.js?v=7';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -241,13 +241,14 @@ function frame(now) {
   if (mode === 'match' && S) hud(now);
 }
 
-let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null, lastHot = -1;
+let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null, lastHot = -1, lastGk = null;
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
   const p = S.players[S.ctrl[0]], b = S.ball;
   const atk = S.poss === 0 && b.state !== 'loose';
   if (atk !== lastAtk) { lastAtk = atk; $('#pad').classList.toggle('def', !atk); }
+  const gkc = p.gk && b.state === 'held' && b.holder === p.id; if (gkc !== lastGk) { lastGk = gkc; $('#pad').classList.toggle('gk', gkc); }
   const hot = atk ? 0 : arena.stealState; if (hot !== lastHot) { lastHot = hot; const bb = $('#btn-b'); bb.classList.toggle('hot', hot === 3); bb.classList.toggle('near', hot === 2); }
   const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
   if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }

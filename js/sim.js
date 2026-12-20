@@ -90,6 +90,10 @@ export function nextHalf(S) {
 const AD = [1.7, 10.6, 11.8, 10.6, 1.7, 6.85], AY = [1.3, 4.4, 10, 15.6, 18.7, 10];
 function attackSlot(S, p) {
   const t = p.team, gx = atkGX(t), f = fwd(t), tt = S.t, r = p.role, b = S.ball;
+  if (b.state === 'held' && b.holder === gkId(t)) {
+    // der eigene Torwart hat den Ball: der Rückraum bietet sich kurz an, der Kreisläufer rückt nach, die Außen starten zum Gegenstoß
+    return { x: ownGX(t) + f * [24, 10.5, 9, 10.5, 24, 16][r], y: [2.5, 4.5, 10, 15.5, 17.5, 10][r] };
+  }
   let d = AD[r], y = AY[r];
   if (r === 1 || r === 3) { d += Math.sin(tt * 0.9 + r + t) * 1.0; y += (b.y - GC) * 0.12; }
   if (r === 2) { d += Math.sin(tt * 0.7 + t) * 0.8; y += Math.sin(tt * 0.45 + 1 + t) * 1.6; }
@@ -613,7 +617,7 @@ function physics(S, dt) {
     let ta = p.face;
     const held = b.state === 'held' && b.holder === p.id;
     if (p.shot || (p.armT > 0 && held)) ta = Math.atan2(GC - p.y, atkGX(p.team) - p.x);
-    else if (p.gk) ta = Math.atan2(b.y - p.y, b.x - p.x);
+    else if (p.gk) { const m = held && p.passT >= 0 ? P[p.passT] : null; ta = held ? (m ? Math.atan2(m.y - p.y, m.x - p.x) : (p.team === 0 ? 0 : Math.PI)) : Math.atan2(b.y - p.y, b.x - p.x); }
     else if (sp > 1.2 && (held || S.poss === p.team)) ta = Math.atan2(p.vy, p.vx);
     else if (S.poss !== p.team) ta = Math.atan2(b.y - p.y, b.x - p.x);
     else if (sp > 0.6) ta = Math.atan2(p.vy, p.vx);
