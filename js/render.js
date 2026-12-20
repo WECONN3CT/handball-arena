@@ -1,6 +1,6 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=11';
+import { L, W, GY0, GY1, GC } from './sim.js?v=12';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -346,7 +346,7 @@ export class Arena {
     const sc = this.scene = new THREE.Scene();
     sc.background = new THREE.Color(0x06080c); sc.fog = new THREE.Fog(0x06080c, 46, 105);
     this.cam = new THREE.PerspectiveCamera(30, 2, 0.5, 200);
-    this.side = 1; this.camX = 0; this.camZ = 0; this.yaw = 0; this.iyaw = 0; this.defK = 0; this.shotK = 0; this.fx = 0; this.fz = -1; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
+    this.side = 1; this.camX = 0; this.camZ = 0; this.yaw = 0; this.iyaw = 0; this.defK = 0; this.shotK = 0; this.intro = 0; this.fx = 0; this.fz = -1; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
     sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2030, 1.7));
     const d1 = new THREE.DirectionalLight(0xffffff, 2.3); d1.position.set(6, 30, 12); sc.add(d1);
     d1.castShadow = true; d1.shadow.mapSize.set(2048, 2048); d1.shadow.bias = -0.0006; d1.shadow.normalBias = 0.02; d1.shadow.radius = 3;
@@ -533,6 +533,8 @@ export class Arena {
     const ring = (a, b, col) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; this.scene.add(m); return m; };
     this.ctrlRing = [ring(0.56, 0.7, 0xffffff), ring(0.56, 0.7, 0xffffff)];
     this.passRing = ring(0.5, 0.58, 0xffd23a);
+    // Zielanzeige im Tor, solange der eigene Spieler zum Wurf ausholt
+    this.aim = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false })); this.aim.rotation.y = Math.PI / 2; this.aim.visible = false; this.aim.renderOrder = 9; this.scene.add(this.aim);
     this.stealRing = ring(0.62, 0.8, 0x39d98a); this.stealState = 0; this.fire = 0; this._v = new THREE.Vector3();
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.32, 4), new THREE.MeshBasicMaterial({ color: 0xffd23a })); this.arrow.rotation.x = Math.PI; this.arrow.visible = false; this.scene.add(this.arrow);
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
@@ -625,6 +627,8 @@ export class Arena {
         const a = this.passLine.geometry.attributes.position; a.setXYZ(0, X(tagP.x), 0.05, Z(tagP.y)); a.setXYZ(1, X(tgt.x), 0.05, Z(tgt.y)); a.needsUpdate = true;
       }
     } else { this.arrow.visible = this.tag.visible = this.passRing.visible = this.passLine.visible = false; }
+    { const sh = tagP && tagP.shot && tagP.shot.human; this.aim.visible = !!sh;
+      if (sh) { const a = (view && view.aim) || 0, on = Math.abs(a) > 0.35; this.aim.position.set(X(tagP.team === 0 ? L : 0), 1.15, Z(GC + (on ? Math.sign(a) * 1.05 : 0))); this.aim.material.opacity = on ? 0.95 : 0.4; const sc = 1 + Math.sin(time * 14) * 0.08; this.aim.scale.set(sc, sc, 1); } }
     // Herausspielen: Ring unter dem gegnerischen Ballführer. Gelb = in Reichweite, grün pulsierend = Ball ist frei, jetzt zugreifen.
     { const meT = view && view.human[view.me] ? view.me : -1, hs = b.state === 'held' ? S.players[b.holder] : null; let st = 0;
       if (meT >= 0 && hs && hs.team !== meT && !hs.gk && S.phase === 'play') {
@@ -694,6 +698,13 @@ export class Arena {
       const px = f > 0 ? Math.max(this.camX - back, -D.max) : Math.min(this.camX + back, D.max);
       this.cam.position.set(px + sx, H + sy, this.camZ * lerp(0.55, 0.4, e));
       this.cam.lookAt(this.camX + f * ahead, 0.9, this.camZ * lerp(0.7, 0.62, e));
+      if (this.intro > 0) {
+        // Einlauf: die Kamera kommt aus der Totalen unter dem Hallendach herunter auf die Spielposition
+        this.intro = Math.max(0, this.intro - dt);
+        const u = ease(1 - this.intro / 2.8), P = this._v.copy(this.cam.position);
+        this.cam.position.set(lerp(-f * 6, P.x, u), lerp(24, P.y, u), lerp(26, P.z, u));
+        this.cam.lookAt(lerp(0, this.camX + f * ahead, u), lerp(0, 0.9, u), lerp(0, this.camZ * 0.7, u));
+      }
       fade = e;
     } else {
       // Kamera im 2K-Stil: immer hinter dem Angriff, Blick aufs Tor. Bei Ballwechsel schwenkt sie herum.

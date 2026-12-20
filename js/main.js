@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=11';
-import { Arena } from './render.js?v=11';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=11';
-import { createInput } from './input.js?v=11';
-import { audio } from './audio.js?v=11';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=12';
+import { Arena } from './render.js?v=12';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=12';
+import { createInput } from './input.js?v=12';
+import { audio } from './audio.js?v=12';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -124,6 +124,9 @@ function startMatch() {
   S = createMatch({ teams: [a, b], human: [true, false], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
   view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
+  // Einlauf: Kamerafahrt aus der Totalen, dazu die Paarung als Einblendung
+  arena.intro = 2.8; S.phaseT = 3.0;
+  { const v = $('#vs'); $('#vs-a').textContent = a.name; $('#vs-b').textContent = b.name; v.classList.remove('on'); void v.offsetWidth; v.classList.add('on'); }
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
   $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr; $('#cr0').innerHTML = crest(a, 22); $('#cr1').innerHTML = crest(b, 22);
   input.reset(); input.state.enabled = true;
@@ -255,6 +258,7 @@ function frame(now) {
     if (mode === 'match') view.held = input.held();
     while (acc >= STEP - 1e-6 && n++ < 5) {
       const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), null] : null;
+      if (inp) view.aim = inp[0].my;
       step(S, STEP, inp);
       if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
       acc -= STEP;

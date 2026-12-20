@@ -46,6 +46,9 @@ h1,h2,h3,p{margin:0}
 #score .clock{font-size:1.3em} #score .hz{font-family:var(--body);font-weight:800;font-size:.6em;letter-spacing:.08em}
 #bug{position:absolute;left:calc(.9em + var(--sl));top:.75em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.15em;letter-spacing:.04em;color:var(--sig);opacity:.85;text-shadow:0 .08em .4em #000}
 #app:has(#replay.on) #bug{visibility:hidden}
+#vs{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;white-space:nowrap;background:var(--panel);border-left:.3em solid var(--home);border-right:.3em solid var(--away);padding:.25em 1em;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.5em;opacity:0}
+#vs i{font-family:var(--body);font-style:normal;font-weight:800;font-size:.45em;letter-spacing:.14em;color:var(--mute)}
+#vs.on{animation:vs 3s ease-out both} @keyframes vs{0%{opacity:0;transform:translate(-50%,.6em)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
 #passive{position:absolute;top:3.7em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.74em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
 #passive.on{opacity:1}
 #toast{position:absolute;top:5.1em;left:50%;transform:translate(-50%,-.4em);font-family:var(--disp);font-weight:900;font-size:1.2em;letter-spacing:.03em;text-transform:uppercase;background:rgba(6,8,12,.62);padding:.06em .6em;opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap}
@@ -178,6 +181,7 @@ h1,h2,h3,p{margin:0}
       <div class="t away"><span id="cr1"></span><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span></div>
     </div>
     <div id="bug">HARZ</div>
+    <div id="vs"><b id="vs-a"></b><i>gegen</i><b id="vs-b"></b></div>
     <div id="passive">ZEITSPIEL DROHT</div>
     <div id="toast"></div>
     <div id="timing"></div>
@@ -287,6 +291,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=11"></script>
+<script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>
