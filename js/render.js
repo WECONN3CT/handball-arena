@@ -1,6 +1,6 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=14';
+import { L, W, GY0, GY1, GC } from './sim.js?v=15';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -342,14 +342,16 @@ export class Arena {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2); r.setPixelRatio(this.pr);
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; this.shadows = true;
+    // auf Handys eine kleinere Schattenkarte und einfachere Filterung, damit es flüssig bleibt
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.touch = touch;
+    r.shadowMap.enabled = true; r.shadowMap.type = touch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; this.shadows = true;
     const sc = this.scene = new THREE.Scene();
     sc.background = new THREE.Color(0x06080c); sc.fog = new THREE.Fog(0x06080c, 46, 105);
     this.cam = new THREE.PerspectiveCamera(30, 2, 0.5, 200);
     this.side = 1; this.camX = 0; this.camZ = 0; this.yaw = 0; this.iyaw = 0; this.defK = 0; this.shotK = 0; this.intro = 0; this.fx = 0; this.fz = -1; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
     sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2030, 1.7));
     const d1 = new THREE.DirectionalLight(0xffffff, 2.3); d1.position.set(6, 30, 12); sc.add(d1);
-    d1.castShadow = true; d1.shadow.mapSize.set(2048, 2048); d1.shadow.bias = -0.0006; d1.shadow.normalBias = 0.02; d1.shadow.radius = 3;
+    d1.castShadow = true; d1.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); d1.shadow.bias = -0.0006; d1.shadow.normalBias = 0.02; d1.shadow.radius = 3;
     { const c = d1.shadow.camera; c.left = -24; c.right = 24; c.top = 14; c.bottom = -14; c.near = 5; c.far = 60; c.updateProjectionMatrix(); }
     this.sun = d1;
     const d2 = new THREE.DirectionalLight(0xbcd0ff, 1.1); d2.position.set(-14, 22, -16); sc.add(d2);
@@ -729,8 +731,8 @@ export class Arena {
     this.renderer.render(this.scene, this.cam);
     // bei schwachen Geräten Auflösung senken
     if (dtReal) {
-      this.frames++; if (dtReal > 0.03) this.slow++;
-      if (this.frames >= 150) { if (this.slow > 90 && this.shadows) { this.shadows = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.court.material.needsUpdate = true; bodyM.needsUpdate = true; } else if (this.slow > 90 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.5); this.renderer.setPixelRatio(this.pr); const c = this.renderer.domElement; this.renderer.setSize(c.clientWidth, c.clientHeight, false); } this.frames = this.slow = 0; }
+      this.frames++; if (dtReal > 0.024) this.slow++;
+      if (this.frames >= 150) { if (this.slow > 70 && this.shadows) { this.shadows = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.court.material.needsUpdate = true; bodyM.needsUpdate = true; } else if (this.slow > 90 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.5); this.renderer.setPixelRatio(this.pr); const c = this.renderer.domElement; this.renderer.setSize(c.clientWidth, c.clientHeight, false); } this.frames = this.slow = 0; }
     }
   }
 }
