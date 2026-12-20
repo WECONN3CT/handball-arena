@@ -15,3 +15,5 @@ Inoffizielles Fanprojekt ohne Verbindung zu Liga oder Vereinen.
 
 Spielerfigur (Körper, Frisuren, Hauttextur): "Universal Base Characters" und Laufbewegungen aus der "Universal Animation Library" von Quaternius (quaternius.com), Lizenz CC0 1.0. Für das Spiel verkleinert mit `tools/convert.py`. Lizenztext: `models/LIZENZ-Quaternius.txt`.
 Trikots, Schuhe, Ball, Halle und alle Bewegungen sind selbst gebaut.
+
+Online-Duell: PeerJS 1.5.5 (peerjs.com, MIT-Lizenz, `lib/peerjs.min.js`, Lizenztext `lib/LIZENZ-PeerJS.txt`). Die Verbindung läuft direkt zwischen zwei Geräten (WebRTC), vermittelt über den freien PeerJS-Dienst. Es gibt keinen eigenen Server und kein Konto: Profil, Bilanz und Freunde liegen nur im Browser des jeweiligen Geräts.

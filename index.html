@@ -119,6 +119,28 @@ h1,h2,h3,p{margin:0}
 .go:active{filter:brightness(.85)} .go.ghost{background:rgba(255,255,255,.12);color:var(--text);font-size:1.05em}
 .x{font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.8em;color:var(--mute);padding:.5em .2em}
 .fine{font-size:.64em;color:var(--mute);line-height:1.35}
+#online{padding-top:.7em;padding-bottom:.6em;gap:.6em}
+#online .ntop h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.7em;text-transform:uppercase;margin:0}
+#online .fine{padding:0 1em}
+.ngrid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:.6em;padding:0 1em}
+.npan{background:var(--panel);border:1px solid var(--edge);border-left:.28em solid rgba(255,255,255,.28);padding:.6em .8em;display:flex;flex-direction:column;gap:.5em;min-height:0;overflow-y:auto;touch-action:pan-y}
+.npan:nth-child(2){border-left-color:#5fd0ff;align-items:flex-start}
+.npan h4{margin:0;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.05em;letter-spacing:.04em}
+.nf{display:flex;align-items:center;justify-content:space-between;gap:.6em;font-size:.68em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.nf b{font-family:var(--disp);font-size:1.9em;letter-spacing:.16em;color:var(--sig)}
+#online input{font:inherit;font-size:1.45em;font-weight:800;letter-spacing:.02em;text-transform:none;color:var(--text);background:rgba(255,255,255,.1);border:1px solid var(--edge);padding:.25em .5em;width:9.5em;min-width:0;border-radius:0;-webkit-user-select:text;user-select:text;outline:none}
+#online input:focus{border-color:var(--sig)}
+.nteam{display:flex;align-items:center;gap:.3em;font-size:1.35em;color:var(--text);letter-spacing:.02em}
+.nteam button{font-size:1.5em;line-height:1;padding:0 .35em;color:var(--sig)} .nteam span{min-width:7.5em;text-align:center;white-space:nowrap}
+.njoin{display:flex;gap:.5em;align-items:center} #online .njoin input{width:5.2em;font-size:1.2em;letter-spacing:.2em;text-transform:uppercase;font-family:var(--disp)}
+#n-room{display:none;flex-direction:column;gap:.4em;align-items:flex-start} #online.hosting #n-room{display:flex} #online.hosting #n-host,#online.hosting #n-joinbox{display:none}
+#online.busy #n-host,#online.busy #n-go{opacity:.4;pointer-events:none}
+#n-link{font-size:.78em;word-break:break-all;-webkit-user-select:text;user-select:text;color:var(--text);margin:0} #n-room .row{justify-content:flex-start}
+#n-stat{font-size:.82em;line-height:1.35;margin:0;min-height:2.6em;color:var(--text)} #n-stat.bad{color:var(--hot)}
+.fr{display:flex;align-items:center;gap:.5em;padding:.3em 0;border-bottom:1px solid var(--edge)} .fr b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fr small{color:var(--mute);font-size:.68em;letter-spacing:.06em}
+.fr button{font-size:.68em;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:.45em .7em;background:rgba(255,255,255,.12);color:var(--text)} .fr button.x{background:none;color:var(--mute);padding:.45em .3em}
+#n-friends>p{font-size:.78em;color:var(--mute);margin:0;line-height:1.4}
+#netwait{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(6,8,12,.85);border-left:.25em solid #5fd0ff;padding:.4em .9em;font-weight:800;font-size:.8em;letter-spacing:.08em;text-transform:uppercase;display:none;z-index:6} #netwait.on{display:block}
 .veil{background:rgba(6,8,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 
 /* Startbildschirm */
@@ -133,6 +155,7 @@ h1,h2,h3,p{margin:0}
 .tile{display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;background:var(--panel);border:1px solid var(--edge);border-left:.28em solid rgba(255,255,255,.28);padding:.6em .8em;min-height:4.2em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);position:relative;overflow:hidden}
 .tile strong{font-family:var(--disp);font-weight:900;font-size:1.35em;text-transform:uppercase;line-height:1}
 .tile:active{background:rgba(40,46,60,.9)} .tile.off{opacity:.55}
+.tile.net{border-left-color:#5fd0ff} .tile.slim{min-height:0;padding:.4em .8em} .tile.slim strong{font-size:1em} .tiles .col .tile{min-height:3.5em}
 .tile.main{border-left-color:var(--sig);min-height:9.6em;padding:.8em 1em}
 .tile.main::after{content:"";position:absolute;right:-2em;top:-2em;width:9em;height:16em;background:linear-gradient(120deg,transparent 40%,rgba(255,210,58,.16));transform:skewX(-14deg)}
 .mu{display:flex;align-items:center;gap:.7em;margin:.1em 0 .3em} .mu i{font-family:var(--disp);font-weight:900;font-style:italic;color:var(--mute);font-size:1.2em}
@@ -212,6 +235,7 @@ h1,h2,h3,p{margin:0}
     <div id="vs"><b id="vs-a"></b><i>gegen</i><b id="vs-b"></b></div>
     <div id="passive">ZEITSPIEL DROHT</div>
     <div id="toast"></div>
+    <div id="netwait"></div>
     <div id="timing"></div>
     <div id="banner"><span class="tor">TOR</span><span class="who"><span id="bwho"></span><small id="bsc"></small></span></div>
     <button id="pausebtn" aria-label="Pause"><i></i></button>
@@ -244,10 +268,11 @@ h1,h2,h3,p{margin:0}
       <div class="col">
         <button class="tile" id="t-how"><span class="k">Würfe, Finte, Ball abnehmen</span><strong>Steuerung</strong></button>
         <button class="tile" id="t-set"><span class="k">Ton · Gegner · Wiederholung</span><strong>Einstellungen</strong></button>
+        <button class="tile slim" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
       <div class="col">
+        <button class="tile net" id="t-net"><span class="k">Gegen Freunde · per Link</span><strong>Online-Duell</strong></button>
         <button class="tile" id="t-cup"><span class="k">Acht Teams · K.-o.</span><strong>Pokal</strong></button>
-        <button class="tile" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
     </div>
     <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. 3D-Figur und Laufbewegungen: Quaternius (CC0). Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen, das Aussehen der Figuren ist frei erfunden.</p>
@@ -294,6 +319,31 @@ h1,h2,h3,p{margin:0}
     <button class="go" id="set-ok">Fertig</button>
   </section>
 
+  <section class="screen veil" id="online">
+    <header class="top ntop"><button class="go ghost" id="n-back">Zurück</button><h2>Online-Duell</h2><span class="k">Direkt von Gerät zu Gerät · ohne Anmeldung</span></header>
+    <div class="ngrid">
+      <div class="npan">
+        <h4>Dein Profil</h4>
+        <label class="nf">Name<input id="n-name" type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
+        <div class="nf">Dein Code<b id="n-code"></b></div>
+        <div class="nf">Dein Team<span class="nteam"><button id="n-tp" aria-label="Vorheriges Team">‹</button><span id="n-team"></span><button id="n-tn" aria-label="Nächstes Team">›</button></span></div>
+        <p class="k" id="n-rec"></p>
+      </div>
+      <div class="npan">
+        <h4>Spielen</h4>
+        <button class="go" id="n-host">Spiel erstellen</button>
+        <div id="n-room"><p class="k">Schick deinem Gegner diesen Link oder deinen Code</p><p id="n-link"></p><div class="row"><button class="go ghost" id="n-share">Link teilen</button><button class="go ghost" id="n-stop">Schließen</button></div></div>
+        <div class="njoin" id="n-joinbox"><input id="n-join" type="text" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="go ghost" id="n-go">Beitreten</button></div>
+        <p id="n-stat"></p>
+      </div>
+      <div class="npan">
+        <h4>Freunde</h4>
+        <div id="n-friends"></div>
+      </div>
+    </div>
+    <p class="fine">Die Verbindung läuft direkt zwischen beiden Geräten (WebRTC), vermittelt über den freien Dienst PeerJS. Dabei sieht die Gegenseite technisch deine IP-Adresse. Profil, Bilanz und Freunde liegen nur auf diesem Gerät, es gibt kein Konto und kein Passwort.</p>
+  </section>
+
   <section class="screen veil center" id="cup">
     <p class="k" style="color:var(--sig)">Pokal · acht Teams · K.-o.</p>
     <h2 id="c-round">Viertelfinale</h2>
@@ -326,6 +376,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=23"></script>
+<script type="module" src="js/main.js?v=24"></script>
 </body>
 </html>

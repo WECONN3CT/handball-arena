@@ -1,10 +1,11 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=23';
-import { Arena, athleteReady } from './render.js?v=23';
-import { emblem } from './logo.js?v=23';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=23';
-import { createInput } from './input.js?v=23';
-import { audio } from './audio.js?v=23';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=24';
+import { Arena, athleteReady } from './render.js?v=24';
+import { emblem } from './logo.js?v=24';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=24';
+import { createInput } from './input.js?v=24';
+import { audio } from './audio.js?v=24';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=24';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -21,7 +22,7 @@ let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc =
 const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
 let input2 = null; const padEls = [], hudLast = [{}, {}];
 // zu zweit an einem Gerät (nicht im Pokal)
-const duo = () => view.human[0] && view.human[1];
+const duo = () => view.human[0] && view.human[1] && !online;
 const mine = t => view.human[t];
 // Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
 let timeScale = 1, slowEnd = 0, rec = [], rpWait = null, rp = null, hintN = 0;
@@ -47,7 +48,7 @@ function layout() {
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs', 'online'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
 let howBack = 'hub';
 
@@ -145,7 +146,8 @@ function renderSubs() {
     const b = row('', q, subSel < 0 ? 'no' : '');
     b.addEventListener('click', () => {
       if (subSel < 0) return;
-      if (substitute(S, t, subSel, bi)) { const k = S.events.findIndex(e => e.type === 'sub'); if (k >= 0) S.events.splice(k, 1); arena.refig(S, t * 7 + subSel); audio.click(); subSel = -1; renderSubs(); }
+      if (online && online.role === 'guest') { online.link.send({ k: 'sub', role: subSel, bi }); audio.click(); subSel = -1; toast('Wechsel angefragt', 900); show(subBack); return; }
+      if (substitute(S, t, subSel, bi)) { const k = S.events.findIndex(e => e.type === 'sub'); if (k >= 0) { if (online) online.evq.push(Object.assign(netEvent(S.events[k]), { quiet: 1 })); S.events.splice(k, 1); } arena.refig(S, t * 7 + subSel); audio.click(); subSel = -1; renderSubs(); }
       else toast('Gerade nicht möglich', 900);
     }); off.append(b);
   });
@@ -215,13 +217,140 @@ function endIntro(quiet) {
   if (!quiet) { startAttract(); renderHub(); show('hub'); } else mode = 'attract';
 }
 
+// ---------------------------------------------------------------- Online-Duell: Profil, Freunde, Verbindung
+// online ist gesetzt, solange ein Raum offen ist oder ein Duell läuft. role 'host' rechnet das Spiel, 'guest' zeigt den Stand des Gastgebers.
+let online = null;
+const QS = new URLSearchParams(location.search);
+const profile = { name: '', code: '', w: 0, d: 0, l: 0, friends: [] };
+try { Object.assign(profile, JSON.parse(localStorage.getItem('harz-profile') || '{}')); } catch (e) {}
+if (!validCode(profile.code)) { profile.code = makeCode(); try { localStorage.setItem('harz-profile', JSON.stringify(profile)); } catch (e) {} }
+if (!Array.isArray(profile.friends)) profile.friends = [];
+// nur für Tests mit zwei Fenstern im selben Browser: ?me=CODE gibt dem Fenster ein eigenes Profil, das nicht gespeichert wird
+const TESTME = validCode(cleanCode(QS.get('me'))) ? cleanCode(QS.get('me')) : '';
+if (TESTME) { profile.code = TESTME; profile.name = 'Test ' + TESTME; profile.friends = []; }
+const saveProfile = () => { if (TESTME) return; try { localStorage.setItem('harz-profile', JSON.stringify(profile)); } catch (e) {} };
+const myName = () => (profile.name || '').trim() || 'Spieler ' + profile.code.slice(0, 3);
+const joinUrl = () => location.origin + location.pathname + '?join=' + profile.code;
+const WHY = { taken: 'Dein Raum ist schon offen, vielleicht in einem anderen Tab.', none: 'Kein offenes Spiel unter diesem Code. Dein Gegner muss zuerst „Spiel erstellen“ antippen.', net: 'Keine Verbindung zum Vermittlungsdienst. Online-Duelle laufen über die Spielseite im Browser (GitHub), nicht in dieser Vorschau, und brauchen Internet.', lost: 'Verbindung abgerissen.', bye: 'Dein Gegner hat das Spiel verlassen.' };
+function netStat(t, bad) { const e = $('#n-stat'); e.textContent = t || ''; e.classList.toggle('bad', !!bad); }
+function netWait(t) { const e = $('#netwait'); e.textContent = t || ''; e.classList.toggle('on', !!t); }
+function renderOnline() {
+  const o = $('#online'); o.classList.toggle('hosting', !!online && online.role === 'host' && !online.up); o.classList.toggle('busy', !!online);
+  if (document.activeElement !== $('#n-name')) $('#n-name').value = profile.name || '';
+  $('#n-name').placeholder = myName(); $('#n-code').textContent = profile.code; $('#n-team').textContent = byId(cfg.home).name;
+  $('#n-rec').textContent = 'Bilanz: ' + profile.w + ' Siege · ' + profile.d + ' Unentschieden · ' + profile.l + ' Niederlagen';
+  $('#n-link').textContent = joinUrl();
+  const box = $('#n-friends'); box.textContent = '';
+  if (!profile.friends.length) box.append(el('p', '', 'Noch niemand. Wer einmal mit dir gespielt hat, steht danach hier. Zum Wiedersehen muss einer von euch „Spiel erstellen“ offen haben, der andere tippt auf „Beitreten“.'));
+  for (const f of profile.friends) {
+    const r = el('div', 'fr'), go = el('button', '', 'Beitreten'), x = el('button', 'x', '✕'); x.setAttribute('aria-label', f.name + ' entfernen');
+    r.append(el('b', '', f.name), el('small', '', f.code + ' · ' + (f.w || 0) + ':' + (f.l || 0)), go, x);
+    go.addEventListener('click', () => { audio.click(); netJoin(f.code); });
+    x.addEventListener('click', () => { audio.click(); profile.friends = profile.friends.filter(q => q !== f); saveProfile(); renderOnline(); });
+    box.append(r);
+  }
+}
+function netFriend(o) {
+  if (!o || !validCode(o.code) || o.code === profile.code) return null;
+  let f = profile.friends.find(q => q.code === o.code);
+  if (!f) { f = { code: o.code, name: '', w: 0, d: 0, l: 0 }; profile.friends.unshift(f); if (profile.friends.length > 20) profile.friends.length = 20; }
+  f.name = String(o.name || 'Spieler').slice(0, 14); saveProfile(); return f;
+}
+function netClose(text, bad) {
+  const N = online; online = null; netWait('');
+  if (N && N.link) N.link.close();
+  if (mode === 'match' && N && N.up) { endScene = null; arena.cine = null; startAttract(); show('online'); }
+  renderOnline(); netStat(text || '', bad);
+}
+const netHandlers = N => ({
+  wait() { if (online !== N) return; renderOnline(); netStat('Raum offen. Warte auf deinen Gegner …'); },
+  open() {
+    if (online !== N) return; N.up = true;
+    if (N.role === 'guest') { netStat('Verbunden. Das Spiel startet …'); N.link.send({ k: 'hello', name: myName(), code: profile.code, team: cfg.home }); }
+  },
+  close(why) { if (online !== N) return; netClose(WHY[why] || 'Verbindung beendet.', why !== 'bye'); },
+  msg(d) { if (online === N) netMsg(N, d); }
+});
+function netOpen(role, code) {
+  if (online) netClose('');
+  const N = online = { role, code, up: false, opp: null, home: cfg.home, away: cfg.away, len: cfg.len, remote: makeRemoteInput(), smooth: makeSmoother(14, 0.085), prev: null, vals: null, n: 0, evq: [], broke: false, cnt: [0, 0, 0], lastBtn: [0, 0, 0], inKey: '', inAt: 0, oppPause: false, counted: false };
+  N.link = openLink(role, code, netHandlers(N), { transport: QS.get('net') === 'bc' ? 'bc' : 'peer', base: new URL('.', location.href).href });
+  renderOnline();
+}
+function netHost() { netOpen('host', profile.code); netStat('Raum wird geöffnet …'); }
+function netJoin(code) {
+  code = cleanCode(code);
+  if (!validCode(code)) { netStat('Der Code hat fünf Zeichen.', true); return; }
+  if (code === profile.code) { netStat('Das ist dein eigener Code.', true); return; }
+  netOpen('guest', code); netStat('Verbinde mit ' + code + ' …');
+}
+function netMsg(N, d) {
+  if (!d || typeof d !== 'object') return;
+  if (N.role === 'host') {
+    if (d.k === 'hello') { N.opp = { name: String(d.name || 'Gegner').slice(0, 14), code: cleanCode(d.code) }; netFriend(N.opp); N.home = cfg.home; N.away = byId(d.team) ? d.team : cfg.away; N.len = cfg.len; ctx = null; startMatch(); }
+    else if (d.k === 'i' && Array.isArray(d.v)) N.remote.feed(d.v);
+    else if (d.k === 'pause') { N.oppPause = !!d.on; netWait(N.oppPause ? 'Gegner pausiert' : ''); }
+    else if (d.k === 'go') netGo();
+    else if (d.k === 'sub' && S && mode === 'match') substitute(S, 1, d.role | 0, d.bi | 0);
+  } else {
+    if (d.k === 'init') { N.opp = { name: String(d.name || 'Gegner').slice(0, 14), code: cleanCode(d.code) }; netFriend(N.opp); N.home = byId(d.home) ? d.home : 'thw'; N.away = byId(d.away) ? d.away : 'scm'; N.len = +d.len || 150; ctx = null; startMatch(); }
+    else if (d.k === 's' && S && mode === 'match') {
+      N.vals = patch(N.vals, d); if (!N.vals) return;
+      if (d.e) for (const e of d.e) if (e.type === 'sub' && e.pl) { Object.assign(S.players[e.id], e.pl); if (e.bench) S.bench[e.team] = e.bench; }
+      unflat(S, N.vals); N.smooth.push(S, performance.now() / 1000);
+      if (d.st) { S.stats = d.st.stats; S.scorers = d.st.scorers; }
+      if (d.e) for (const e of d.e) onEvent(e);
+      if (S.phase !== 'half' && S.phase !== 'end') N.broke = false;
+    }
+    else if (d.k === 'pause') { N.oppPause = !!d.on; netWait(N.oppPause ? 'Gegner pausiert' : ''); }
+    else if (d.k === 'resume') { paused = false; endScene = null; arena.cine = null; N.broke = true; input.reset(); input.state.enabled = true; show(null); }
+  }
+}
+const netEvent = e => e.type === 'sub' ? Object.assign({}, e, { pl: (p => ({ name: p.name, full: p.full, num: p.num, ovr: p.ovr, fit: p.fit }))(S.players[e.id]), bench: S.bench[e.team] }) : e;
+// Gastgeber: Stand an den Gast, rund 30 Mal pro Sekunde, alle vier Sekunden vollständig
+function netSend(force) {
+  const N = online; if (!N || N.role !== 'host' || !N.up) return;
+  if (!force && ++N.n % 2) return;
+  const cur = flat(S), m = diff(N.n % 240 < 2 ? null : N.prev, cur); N.prev = cur; m.k = 's';
+  if (N.evq.length) { m.e = N.evq; N.evq = []; }
+  if (S.phase === 'half' || S.phase === 'end') m.st = { stats: S.stats, scorers: S.scorers };
+  N.link.send(m);
+}
+// Gast: Eingaben zum Gastgeber, Bild aus den empfangenen Ständen
+function guestFrame(now) {
+  const N = online;
+  if (mode !== 'match' || !S) return;
+  const I = input.state.enabled ? input.read(arena.fx, arena.fz) : { mx: 0, my: 0, a: 0, b: 0, c: 0, s: 0 }, c = N.cnt, l = N.lastBtn;
+  if (I.a && !l[0]) c[0]++; if (I.b && !l[1]) c[1]++; if (I.c && !l[2]) c[2]++; l[0] = I.a; l[1] = I.b; l[2] = I.c;
+  const v = [Math.round(I.mx * 100) / 100, Math.round(I.my * 100) / 100, I.s, I.a, I.b, I.c, c[0], c[1], c[2]], key = v.join();
+  if (key !== N.inKey || now - N.inAt > 250) { N.inKey = key; N.inAt = now; N.link.send({ k: 'i', v }); }
+  view.aim = I.my; view.held = input.held();
+  N.smooth.apply(S, now / 1000);
+  if ((S.phase === 'half' || S.phase === 'end') && !N.broke && !endScene) { N.broke = true; phaseBreak(); }
+}
+// Weiter nach Halbzeit oder Abpfiff: gilt für beide, der Gastgeber führt es aus
+function netGo() {
+  const N = online; if (!N || !S) return;
+  if (N.role === 'guest') { N.link.send({ k: 'go' }); toast('Weiter angefragt', 900); return; }
+  if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input.state.enabled = true; show(null); N.link.send({ k: 'resume' }); }
+  else if (S.phase === 'end') startMatch();
+}
+function netResult() {
+  const N = online; if (!N || N.counted || !S) return; N.counted = true;
+  const me = view.me, a = S.score[me], b = S.score[1 - me], k = a > b ? 'w' : a < b ? 'l' : 'd', f = N.opp && profile.friends.find(q => q.code === N.opp.code);
+  profile[k]++; if (f) f[k] = (f[k] || 0) + 1; saveProfile();
+}
+
 function startMatch() {
   endIntro(true); endScene = null; arena.cine = null; tiredSaid = {};
-  const a = byId(ctx ? cup.me : cfg.home), b = byId(ctx ? ctx.opp : cfg.away);
+  const N = online && online.up ? online : null, guest = !!N && N.role === 'guest';
+  if (online && !N) netClose('');
+  const a = byId(N ? N.home : ctx ? cup.me : cfg.home), b = byId(N ? N.away : ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
-  const two = cfg.two && !ctx, face = two && cfg.seat === 'face';
-  S = createMatch({ teams: [a, b], human: [true, two], diff: ctx ? ctx.diff : cfg.diff, halfLen: cfg.len });
-  view.human = [true, two]; view.me = 0; view.cam = two ? (face ? 'top' : 'tv') : cfg.cam;
+  const two = cfg.two && !ctx && !N, face = two && cfg.seat === 'face';
+  S = createMatch({ teams: [a, b], human: N ? [true, true] : [true, two], diff: N ? 'mittel' : ctx ? ctx.diff : cfg.diff, halfLen: N ? N.len : cfg.len });
+  view.human = guest ? [false, true] : [true, two]; view.me = guest ? 1 : 0; view.cam = two ? (face ? 'top' : 'tv') : cfg.cam;
+  if (N) { N.prev = null; N.vals = null; N.n = 0; N.evq = []; N.broke = false; N.counted = false; N.oppPause = false; N.smooth.clear(); N.remote.reset(); netWait(''); if (!guest) N.link.send({ k: 'init', home: a.id, away: b.id, len: N.len, name: myName(), code: profile.code }); }
   app.classList.toggle('two', two); app.classList.toggle('face', face); input.state.two = input2.state.two = two; hudLast[0] = {}; hudLast[1] = {}; subTeam = 0; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
   timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
   // Einlauf: Kamerafahrt aus der Totalen, dazu die Paarung als Einblendung
@@ -232,12 +361,14 @@ function startMatch() {
   input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true;
   app.classList.add('playing'); show(null);
   audio.start(); audio.setOn(cfg.sound);
-  if (!seenHow) { seenHow = true; howBack = 'game'; paused = true; show('howto'); }
+  if (!seenHow && !N) { seenHow = true; howBack = 'game'; paused = true; show('howto'); }
+  if (N) toast((guest ? 'Gegner: ' : 'Gast: ') + N.opp.name, 2200);
 }
 
 function report(end) {
   const st = S.stats, pc = Math.round(st.poss[0] / (st.poss[0] + st.poss[1]) * 100);
-  $('#r-kick').textContent = end ? (S.score[0] === S.score[1] ? 'Abpfiff · Unentschieden' : duo() ? 'Abpfiff · ' + S.teams[S.score[0] > S.score[1] ? 0 : 1].name + ' gewinnt' : S.score[0] > S.score[1] ? 'Abpfiff · Sieg' : 'Abpfiff · Niederlage') : 'Halbzeit';
+  $('#r-kick').textContent = end ? (S.score[0] === S.score[1] ? 'Abpfiff · Unentschieden' : duo() ? 'Abpfiff · ' + S.teams[S.score[0] > S.score[1] ? 0 : 1].name + ' gewinnt' : S.score[view.me] > S.score[1 - view.me] ? 'Abpfiff · Sieg' : 'Abpfiff · Niederlage') : 'Halbzeit';
+  if (end && online) netResult();
   $('#r-n0').textContent = S.teams[0].name; $('#r-n1').textContent = S.teams[1].name; $('#r-sc').textContent = S.score[0] + ':' + S.score[1];
   const q = t => (st.shots[t] ? Math.round(S.score[t] / st.shots[t] * 100) : 0) + ' %';
   const rows = [[st.shots[0], 'Würfe', st.shots[1]], [q(0), 'Wurfquote', q(1)], [st.saves[0], 'Paraden', st.saves[1]], [st.steals[0], 'Ballgewinne', st.steals[1]], [st.passes[0], 'Pässe', st.passes[1]], [pc + ' %', 'Ballbesitz', (100 - pc) + ' %']];
@@ -249,7 +380,7 @@ function report(end) {
   { const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; if (end && top) $('#r-sco').textContent = 'Spieler des Spiels: ' + top[0].split('|')[1] + ' (' + top[1] + (top[1] === 1 ? ' Tor)' : ' Tore)') + '   ·   ' + $('#r-sco').textContent; }
   $('#r-sub').style.display = end ? 'none' : '';
   $('#r-go').textContent = end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
-  $('#r-menu').textContent = ctx ? 'Zum Menü' : 'Teams wählen';
+  $('#r-menu').textContent = online ? 'Verlassen' : ctx ? 'Zum Menü' : 'Teams wählen';
   show('report');
 }
 
@@ -308,7 +439,7 @@ function onEvent(e) {
     case 'pass': audio.pass(); if (e.run && mine(e.team)) toast('In den Lauf!', 700); break;
     case 'double': if (mine(e.team)) toast('Doppeln!', 700); break;
     case 'foul': audio.whistle(); break;
-    case 'sub': arena.refig(S, e.id); if (mode === 'match') toast('Wechsel ' + S.teams[e.team].abbr + ': ' + e.inName + ' für ' + e.outName, 1300); break;
+    case 'sub': arena.refig(S, e.id); if (mode === 'match' && !e.quiet) toast('Wechsel ' + S.teams[e.team].abbr + ': ' + e.inName + ' für ' + e.outName, 1300); break;
     case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
     case 'penalty': setTimeout(() => toast((duo() ? 'Zeitstrafe ' + S.teams[e.team].abbr + ': 2 Minuten für ' : e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
     case 'penaltyEnd': if (mode === 'match') toast(e.team === view.me && !duo() ? e.name + ' ist zurück' : S.teams[e.team].abbr + ' wieder komplett', 1200); break;
@@ -322,7 +453,7 @@ function onEvent(e) {
     case 'timing': if (mine(e.team)) timing(e); break;
     case 'shot': audio.shot(); audio.ooh();
       // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
-      if (e.perfect && mine(e.team)) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
+      if (e.perfect && mine(e.team) && !online) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
       break;
     case 'tackleFail': if (mine(e.team) && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
     case 'goal': {
@@ -332,7 +463,7 @@ function onEvent(e) {
       $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
       b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
       try { navigator.vibrate && navigator.vibrate(e.team === view.me ? [40, 40, 120] : 60); } catch (_) {}
-      if (mine(e.team) && cfg.replay && e.name !== 'Eigentor') rpWait = { goalT: S.t, f: e.team === 0 ? 1 : -1, side: S.ball.y > 10 ? 1 : -1 };
+      if (mine(e.team) && cfg.replay && !online && e.name !== 'Eigentor') rpWait = { goalT: S.t, f: e.team === 0 ? 1 : -1, side: S.ball.y > 10 ? 1 : -1 };
       break;
     }
     case 'save': audio.save(); toast('Parade ' + e.name + '!'); break;
@@ -356,6 +487,15 @@ function crowdBeat(dt) {
   const a = beat % 7, b = a + dt; beat += dt;
   BEAT.forEach((t, i) => { if (a < t && b >= t) { audio.clap(); if (i % 2 === 0) audio.drum(); } });
 }
+// Halbzeit und Abpfiff: kurze Szene, die Kamera geht nah an den besten Werfer des führenden Teams, dann kommt der Bericht
+function phaseBreak() {
+  rpWait = null; paused = true; input.state.enabled = input2.state.enabled = false;
+  const lead = S.score[0] === S.score[1] ? view.me : S.score[0] > S.score[1] ? 0 : 1, cnt = {};
+  for (const s of S.scorers) if (s.team === lead) cnt[s.num] = (cnt[s.num] || 0) + 1;
+  const cand = S.players.filter(p => p.team === lead && !p.gk && !(p.out > 0)).sort((x, y) => (cnt[y.num] || 0) - (cnt[x.num] || 0));
+  for (const q of S.players) { q.vx = q.vy = 0; q.sprint = false; q.drib = false; }
+  S.hero = cand[0].id; endScene = { t: 0, p: cand[0], end: S.phase === 'end' }; if (S.phase === 'end') audio.swell(0.6, 2.4);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
@@ -374,16 +514,20 @@ function frame(now) {
   if (timeScale < 1 && (now > slowEnd || !S || S.ball.state !== 'shot')) { timeScale = Math.min(1, timeScale + dt * 4); }
   view.zoom += ((timeScale < 1 ? 0.9 : 1) - view.zoom) * Math.min(1, dt * 6);
   dt *= timeScale;
-  if (S && !paused) {
+  const guest = !!online && online.up && online.role === 'guest' && mode === 'match';
+  if (guest) { crowdBeat(dt); guestFrame(now); }
+  else if (S && !paused && !(online && online.oppPause && mode === 'match')) {
     crowdBeat(dt);
     acc += dt; let n = 0;
     if (mode === 'match') { view.held = input.held(); const st = input.start() || input2.start(); if (st && !startWas && pauseFn) pauseFn(); startWas = st; }
     while (acc >= STEP - 1e-6 && n++ < 5) {
-      const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), view.human[1] ? input2.read(arena.fx, arena.fz) : null] : null;
+      const hosting = mode === 'match' && online && online.up;
+      const inp = mode === 'match' ? [input.read(arena.fx, arena.fz), hosting ? online.remote.read() : view.human[1] ? input2.read(arena.fx, arena.fz) : null] : null;
       if (inp) view.aim = inp[0].my;
       step(S, STEP, inp);
-      if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
+      if (S.events.length) { for (const e of S.events) { if (hosting) online.evq.push(netEvent(e)); onEvent(e); } S.events.length = 0; }
       acc -= STEP;
+      if (hosting) netSend(S.phase === 'half' || S.phase === 'end');
       if (mode === 'match') {
         rec.push(snap(S)); if (rec.length > 190) rec.shift();
         if (rpWait && S.t > rpWait.goalT + 0.75) {
@@ -394,13 +538,7 @@ function frame(now) {
       }
       if (mode === 'attract') { if (S.phase === 'half') nextHalf(S); else if (S.phase === 'end') { startAttract(); break; } }
       else if (S.phase === 'half' || S.phase === 'end') {
-        // Halbzeit und Abpfiff: kurze Szene, die Kamera geht nah an den besten Werfer des führenden Teams, dann kommt der Bericht
-        rpWait = null; paused = true; input.state.enabled = input2.state.enabled = false;
-        const lead = S.score[0] === S.score[1] ? view.me : S.score[0] > S.score[1] ? 0 : 1, cnt = {};
-        for (const s of S.scorers) if (s.team === lead) cnt[s.num] = (cnt[s.num] || 0) + 1;
-        const cand = S.players.filter(p => p.team === lead && !p.gk && !(p.out > 0)).sort((x, y) => (cnt[y.num] || 0) - (cnt[x.num] || 0));
-        for (const q of S.players) { q.vx = q.vy = 0; q.sprint = false; q.drib = false; }
-        S.hero = cand[0].id; endScene = { t: 0, p: cand[0], end: S.phase === 'end' }; if (S.phase === 'end') audio.swell(0.6, 2.4);
+        phaseBreak();
         break;
       }
     }
@@ -412,7 +550,7 @@ function frame(now) {
     arena.cine = { pos: [Math.max(-21.5, Math.min(21.5, px + Math.cos(a) * 4.4)), 1.5, Math.max(-10.6, Math.min(10.6, pz + Math.sin(a) * 4.4))], look: [px, 1.32, pz], fov: 31 };
     if (e.t > (e.end ? 2.8 : 1.8)) { endScene = null; arena.cine = null; report(e.end); }
   }
-  if (S) arena.update(S, paused && !endScene ? 0 : dt, view, paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
+  if (S) arena.update(S, guest ? dt : paused && !endScene ? 0 : dt, view, guest || paused || S.phase === 'pre' ? 0 : Math.max(0, acc));
   if (mode === 'attract' && $('#select').classList.contains('on')) drawPreview(dt);
   arena.render(dt);
   if (mode === 'match' && S) hud(now);
@@ -436,7 +574,7 @@ function padHud(t, k) {
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
-  padHud(0, 0); if (view.human[1]) padHud(1, 1);
+  if (online) padHud(view.me, 0); else { padHud(0, 0); if (view.human[1]) padHud(1, 1); }
   // Hinweis, wenn ein eigener Feldspieler müde wird
   if (mode === 'match') for (let r = 0; r < 12; r++) { const tm = r < 6 ? 0 : 1; if (!view.human[tm]) continue; const q = S.players[tm * 7 + r % 6]; if (q.fit < 0.8 && !tiredSaid[q.name]) { tiredSaid[q.name] = 1; toast(q.name + ' ist müde. Pause: Wechsel', 1800); break; } }
   // Zeitstrafen: Restzeit in Spielminuten unter dem Vereinskürzel
@@ -469,7 +607,10 @@ function boot(data) {
   $('#hub-em').innerHTML = emblem(); $('#intro-em').innerHTML = emblem();
   // Vorspann: erst wenn die Spielfiguren geladen sind (höchstens drei Sekunden warten). Wer weniger Bewegung eingestellt hat, landet direkt im Menü.
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (calm || /[?&]intro=0/.test(location.search)) $('#intro').classList.remove('on');
+  // Einladungslink: ohne Vorspann gleich in den Online-Bildschirm und beitreten
+  const jc = cleanCode(QS.get('join'));
+  if (validCode(jc)) { $('#intro').classList.remove('on'); renderOnline(); show('online'); $('#n-join').value = jc; if (jc !== profile.code) netJoin(jc); else netStat('Das ist dein eigener Einladungslink. Schick ihn deinem Gegner.'); }
+  else if (calm || /[?&]intro=0/.test(location.search)) $('#intro').classList.remove('on');
   else {
     mode = 'wait'; show(null);
     Promise.race([athleteReady, new Promise(r => setTimeout(r, 3000))]).then(() => setTimeout(beginIntro, 60));
@@ -483,6 +624,16 @@ function boot(data) {
   click('#t-set', () => { segs(); show('settings'); });
   click('#t-app', () => show('apphint'));
   click('#t-cup', () => { renderCup(); show('cup'); });
+  click('#t-net', () => { renderOnline(); netStat(''); show('online'); });
+  click('#n-back', () => { if (online) netClose(''); renderHub(); show('hub'); });
+  click('#n-host', netHost); click('#n-stop', () => netClose(''));
+  click('#n-go', () => netJoin($('#n-join').value));
+  $('#n-join').addEventListener('input', e => { e.target.value = cleanCode(e.target.value); });
+  $('#n-join').addEventListener('keydown', e => { if (e.key === 'Enter') { e.target.blur(); netJoin(e.target.value); } });
+  $('#n-name').addEventListener('input', e => { profile.name = e.target.value.replace(/[<>]/g, '').slice(0, 14); saveProfile(); });
+  $('#n-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  for (const [id, d] of [['#n-tp', -1], ['#n-tn', 1]]) click(id, () => { if (online) return; const i = TEAMS.findIndex(t => t.id === cfg.home); cfg.home = TEAMS[(i + d + TEAMS.length) % TEAMS.length].id; if (cfg.away === cfg.home) cfg.away = TEAMS[(i + d * 2 + TEAMS.length * 2) % TEAMS.length].id; save(); renderOnline(); });
+  click('#n-share', async () => { const url = joinUrl(), text = myName() + ' fordert dich zum Handball-Duell in HARZ heraus.'; try { if (navigator.share) { await navigator.share({ title: 'HARZ Handball', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Link kopiert', 1200); } catch (e) { toast('Link steht oben, bitte von Hand kopieren', 2200); } });
   click('#c-back', () => { renderHub(); show('hub'); });
   click('#c-new', () => { newCup(); renderCup(); });
   click('#c-go', () => {
@@ -500,10 +651,10 @@ function boot(data) {
   seg('#o-two', v => { cfg.two = v === '1'; renderSelect(); }); seg('#o-seat', v => cfg.seat = v);
   seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); }); seg('#o-rep', v => { cfg.replay = v === '1'; });
   $('#replay').addEventListener('pointerdown', endReplay);
-  const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = input2.state.enabled = false; pauseLabels(); show('pause'); };
+  const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = input2.state.enabled = false; pauseLabels(); show('pause'); if (online && online.up) online.link.send({ k: 'pause', on: 1 }); };
   const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; };
   $('#pausebtn').addEventListener('click', pause);
-  click('#p-go', () => { paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); });
+  click('#p-go', () => { paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); if (online && online.up) online.link.send({ k: 'pause', on: 0 }); });
   click('#p-snd', () => { cfg.sound = !cfg.sound; audio.setOn(cfg.sound); save(); pauseLabels(); });
   click('#p-how', () => { howBack = 'pause'; show('howto'); });
   click('#p-sub', () => { subBack = 'pause'; subSel = -1; renderSubs(); show('subs'); });
@@ -511,18 +662,19 @@ function boot(data) {
   click('#sub-back', () => show(subBack));
   click('#sub-team', () => { subTeam = 1 - subTeam; subSel = -1; renderSubs(); });
   pauseFn = pause;
-  click('#p-quit', () => { ctx = null; startAttract(); renderHub(); show('hub'); });
+  click('#p-quit', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } ctx = null; startAttract(); renderHub(); show('hub'); });
   click('#r-go', () => {
+    if (online) { netGo(); return; }
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); }
     else if (ctx && S.score[0] !== S.score[1]) { cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderCup(); show('cup'); }
     else startMatch();
   });
-  click('#r-menu', () => { if (ctx) { if (S.phase === 'end' && S.score[0] !== S.score[1]) cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderHub(); show('hub'); return; } startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
+  click('#r-menu', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } if (ctx) { if (S.phase === 'end' && S.score[0] !== S.score[1]) cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderHub(); show('hub'); return; } startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  window.addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+  window.addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !(e.target && e.target.tagName === 'INPUT')) pause(); });
   try { window.claude?.hot?.snapshot?.(() => ({ cfg })); } catch (e) {}
   requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
-  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input, view };
+  window.__hba = { get S() { return S; }, cfg, startMatch, arena, input, view, get online() { return online; }, profile, netHost, netJoin };
 }
 
 const hot = window.claude && window.claude.hot;
