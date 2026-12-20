@@ -1,4 +1,4 @@
-# Handball Arena
+# HARZ Handball
 
 3D-Handballspiel für den Browser: Querformat, mobil, 7 gegen 7 gegen den Computer. Reines HTML und JavaScript ohne Build-Schritt, läuft direkt auf GitHub Pages.
 

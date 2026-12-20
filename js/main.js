@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=3';
-import { Arena } from './render.js?v=3';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=3';
-import { createInput } from './input.js?v=3';
-import { audio } from './audio.js?v=3';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=4';
+import { Arena } from './render.js?v=4';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=4';
+import { createInput } from './input.js?v=4';
+import { audio } from './audio.js?v=4';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -11,13 +11,19 @@ const app = $('#app');
 const byId = id => TEAMS.find(t => t.id === id);
 // Kamera: 'team' = immer in die eigene Angriffsrichtung, 'action' = 2K-Stil (schwenkt bei Ballwechsel), 'tv' = von der Seite
 const CAMS = ['team', 'action', 'tv'], CAMNAME = { team: 'Mein Team', action: '2K-Stil', tv: 'TV' };
-const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team' };
+const cfg = { v: 3, home: 'thw', away: 'scm', diff: 'mittel', len: 150, sound: true, cam: 'team', replay: true };
 const adopt = o => { if (!o) return; const keepCam = o.v === 3; Object.assign(cfg, o, keepCam ? null : { cam: 'team' }); cfg.v = 3; if (!CAMS.includes(cfg.cam)) cfg.cam = 'team'; };
 try { adopt(JSON.parse(localStorage.getItem('hba-cfg3') || localStorage.getItem('hba-cfg2') || 'null')); } catch (e) {}
 const save = () => { try { localStorage.setItem('hba-cfg3', JSON.stringify(cfg)); } catch (e) {} };
 
 let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc = 0, last = 0, seenHow = false;
-const view = { human: [false, false], me: 0, cam: 'team', held: false };
+const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
+// Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
+let timeScale = 1, slowEnd = 0, rec = [], rpWait = null, rp = null, hintN = 0;
+const snap = S => ({ t: S.t, phase: S.phase, poss: S.poss, goalTeam: S.goalTeam, ctrl: S.ctrl.slice(), lastScorer: S.lastScorer,
+  players: S.players.map(p => Object.assign({}, p, { shot: p.shot ? Object.assign({}, p.shot) : null })),
+  ball: Object.assign({}, S.ball, { shot: S.ball.shot ? Object.assign({}, S.ball.shot) : null }) });
+function endReplay() { if (!rp) return; rp = null; $('#replay').classList.remove('on'); last = performance.now(); if (S) arena.cut(S); }
 const sel = { side: 0, country: 'de', show: null };
 
 // ---------------------------------------------------------------- Layout (immer Querformat, kein Zoom)
@@ -41,7 +47,7 @@ let howBack = 'hub';
 
 function segs() {
   const set = (id, v) => { for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === String(v)); };
-  set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-cam', cfg.cam); set('#o-snd', cfg.sound ? 1 : 0);
+  set('#o-diff', cfg.diff); set('#o-diff2', cfg.diff); set('#o-len', cfg.len); set('#o-cam', cfg.cam); set('#o-snd', cfg.sound ? 1 : 0); set('#o-rep', cfg.replay ? 1 : 0);
 }
 
 function renderHub() {
@@ -108,7 +114,7 @@ function startAttract() {
   const a = TEAMS[(Math.random() * TEAMS.length) | 0]; let b = a; while (b === a) b = TEAMS[(Math.random() * TEAMS.length) | 0];
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [false, false], diff: 'mittel', halfLen: 120 });
-  view.human = [false, false]; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'attract'; paused = false;
+  view.human = [false, false]; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'attract'; paused = false; timeScale = 1; view.zoom = 1; rpWait = null; endReplay();
   app.classList.remove('playing'); if (input) input.state.enabled = false;
 }
 
@@ -117,6 +123,7 @@ function startMatch() {
   kits = pickKits(a, b);
   S = createMatch({ teams: [a, b], human: [true, false], diff: cfg.diff, halfLen: cfg.len });
   view.human = [true, false]; view.me = 0; view.cam = cfg.cam; arena.setMatch(S, kits); mode = 'match'; paused = false; acc = 0;
+  timeScale = 1; view.zoom = 1; rec = []; rpWait = null; hintN = 0; endReplay();
   document.documentElement.style.setProperty('--home', kits[0].main); document.documentElement.style.setProperty('--away', kits[1].main);
   $('#ab0').textContent = a.abbr; $('#ab1').textContent = b.abbr; $('#cr0').innerHTML = crest(a, 22); $('#cr1').innerHTML = crest(b, 22);
   input.reset(); input.state.enabled = true;
@@ -146,8 +153,8 @@ let toastT = 0;
 function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); toastT = performance.now() + (ms || 1300); }
 function timing(e) {
   const t = $('#timing'), good = e.q > 0.8, ok = e.q > 0.45;
-  t.textContent = good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät';
-  t.style.color = good ? 'var(--ok)' : ok ? 'var(--sig)' : 'var(--hot)';
+  t.textContent = e.quick ? (e.kind === 'hip' ? 'Hüftwurf' : 'Schlagwurf') : good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät';
+  t.style.color = e.quick ? 'var(--sig)' : good ? 'var(--ok)' : ok ? 'var(--sig)' : 'var(--hot)';
   t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
 }
 function onEvent(e) {
@@ -164,7 +171,11 @@ function onEvent(e) {
     case 'bump': audio.catch(); if (e.team === view.me) toast('Gestoppt!', 700); break;
     case 'fooled': toast('Ausgetanzt!', 800); break;
     case 'timing': if (e.team === view.me) timing(e); break;
-    case 'shot': audio.shot(); audio.ooh(); break;
+    case 'shot': audio.shot(); audio.ooh();
+      // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
+      if (e.perfect && e.team === view.me) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
+      break;
+    case 'tackleFail': if (e.team === view.me && e.early && hintN++ < 5) toast('Warte, bis er prellt', 900); break;
     case 'goal': {
       audio.goal();
       const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
@@ -172,12 +183,13 @@ function onEvent(e) {
       $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
       b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
       try { navigator.vibrate && navigator.vibrate(e.team === view.me ? [40, 40, 120] : 60); } catch (_) {}
+      if (e.team === view.me && cfg.replay && e.name !== 'Eigentor') rpWait = { goalT: S.t, f: view.me === 0 ? 1 : -1, side: S.ball.y > 10 ? 1 : -1 };
       break;
     }
     case 'save': audio.save(); toast('Parade ' + e.name + '!'); break;
     case 'post': audio.post(); toast('Pfosten!'); break;
     case 'block': audio.save(); toast('Block!'); break;
-    case 'steal': audio.catch(); toast(e.team === view.me ? 'Ballgewinn!' : 'Ballverlust'); break;
+    case 'steal': audio.catch(); toast(e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
     case 'passive': audio.whistle(); toast('Zeitspiel'); break;
     case 'restart': toast(e.kind === 'gk' ? 'Abwurf ' + S.teams[e.team].abbr : 'Einwurf ' + S.teams[e.team].abbr, 900); break;
     case 'horn': audio.horn(); break;
@@ -193,6 +205,16 @@ function frame(now) {
   // Bildabstände, die fast genau ein, zwei oder drei Rechenschritte lang sind, zählen als genau so lang.
   // Sonst fällt ab und zu ein Schritt aus oder es laufen zwei auf einmal, und das sieht man als Ruckeln.
   const nf = Math.round(dt / STEP); if (nf >= 1 && nf <= 3 && Math.abs(dt - nf * STEP) < 0.004) dt = nf * STEP;
+  if (rp) {
+    // Wiederholung: die aufgezeichneten Zustände laufen langsam aus einer tiefen Kamera noch einmal ab
+    rp.pos += dt * 0.42 / STEP;
+    const i = Math.floor(rp.pos);
+    if (i >= rp.frames.length - 1) endReplay();
+    else { arena.update(rp.frames[i], dt * 0.42, { human: [false, false], me: view.me, cam: 'replay', rp }, (rp.pos - i) * STEP); arena.render(dt); if (mode === 'match' && S) hud(now); return; }
+  }
+  if (timeScale < 1 && (now > slowEnd || !S || S.ball.state !== 'shot')) { timeScale = Math.min(1, timeScale + dt * 4); }
+  view.zoom += ((timeScale < 1 ? 0.9 : 1) - view.zoom) * Math.min(1, dt * 6);
+  dt *= timeScale;
   if (S && !paused) {
     acc += dt; let n = 0;
     if (mode === 'match') view.held = input.held();
@@ -201,8 +223,16 @@ function frame(now) {
       step(S, STEP, inp);
       if (S.events.length) { for (const e of S.events) onEvent(e); S.events.length = 0; }
       acc -= STEP;
+      if (mode === 'match') {
+        rec.push(snap(S)); if (rec.length > 190) rec.shift();
+        if (rpWait && S.t > rpWait.goalT + 0.75) {
+          const fr = rec.filter(r => r.t > rpWait.goalT - 1.9 && r.t < rpWait.goalT + 0.55);
+          if (fr.length > 30) { rp = Object.assign({ frames: fr, pos: 0 }, rpWait); arena.cut(fr[0]); $('#replay').classList.add('on'); }
+          rpWait = null; if (rp) break;
+        }
+      }
       if (mode === 'attract') { if (S.phase === 'half') nextHalf(S); else if (S.phase === 'end') { startAttract(); break; } }
-      else if (S.phase === 'half' || S.phase === 'end') { setTimeout(() => report(S.phase === 'end'), 900); paused = true; input.state.enabled = false; break; }
+      else if (S.phase === 'half' || S.phase === 'end') { rpWait = null; setTimeout(() => report(S.phase === 'end'), 900); paused = true; input.state.enabled = false; break; }
     }
     if (acc > STEP * 5) acc = 0;
   }
@@ -211,13 +241,14 @@ function frame(now) {
   if (mode === 'match' && S) hud(now);
 }
 
-let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null;
+let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null, lastHot = -1;
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
   const sc = S.score[0] + ':' + S.score[1] + S.half; if (sc !== lastSc) { lastSc = sc; $('#sc0').textContent = S.score[0]; $('#sc1').textContent = S.score[1]; $('#hz').textContent = S.half + '. HALBZEIT'; }
   const p = S.players[S.ctrl[0]], b = S.ball;
   const atk = S.poss === 0 && b.state !== 'loose';
   if (atk !== lastAtk) { lastAtk = atk; $('#pad').classList.toggle('def', !atk); }
+  const hot = atk ? 0 : arena.stealState; if (hot !== lastHot) { lastHot = hot; const bb = $('#btn-b'); bb.classList.toggle('hot', hot === 3); bb.classList.toggle('near', hot === 2); }
   const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
   if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== lastStam) { lastStam = stam; $('#stickbase').style.setProperty('--s', stam); }
@@ -253,8 +284,9 @@ function boot(data) {
   click('#h-ok', () => { if (howBack === 'game') { paused = false; show(null); } else show(howBack); });
   const seg = (id, fn) => { for (const b of $(id).children) b.addEventListener('click', () => { audio.click(); fn(b.dataset.v); segs(); }); };
   seg('#o-diff', v => cfg.diff = v); seg('#o-diff2', v => cfg.diff = v); seg('#o-len', v => cfg.len = +v);
-  seg('#o-cam', v => { cfg.cam = v; view.cam = v; }); seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); });
-  const pause = () => { if (mode !== 'match' || paused) return; paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
+  seg('#o-cam', v => { cfg.cam = v; view.cam = v; }); seg('#o-snd', v => { cfg.sound = v === '1'; audio.setOn(cfg.sound); }); seg('#o-rep', v => { cfg.replay = v === '1'; });
+  $('#replay').addEventListener('pointerdown', endReplay);
+  const pause = () => { if (mode !== 'match' || paused) return; endReplay(); paused = true; input.state.enabled = false; pauseLabels(); show('pause'); };
   const pauseLabels = () => { $('#p-snd').textContent = cfg.sound ? 'Ton aus' : 'Ton an'; $('#p-cam').textContent = 'Kamera: ' + CAMNAME[cfg.cam]; };
   $('#pausebtn').addEventListener('click', pause);
   click('#p-go', () => { paused = false; input.reset(); input.state.enabled = true; show(null); });

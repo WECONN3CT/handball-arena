@@ -2,13 +2,13 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Handball Arena</title>
-<meta name="claude:search" content="Handball Arena ist ein 3D-Handballspiel für das Handy im Querformat. Man wählt Land, Liga und Verein der Saison 2026/27, sieht die beste Sieben mit Spielwerten und spielt sieben gegen sieben gegen den Computer, mit Stick, drei Tasten, Wurf-Timing, Finten und einer Kamera, die immer in die eigene Angriffsrichtung blickt. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Basketball- und Fußballspiele.">
+<title>HARZ Handball</title>
+<meta name="claude:search" content="HARZ ist ein 3D-Handballspiel für das Handy im Querformat. Man wählt Land, Liga und Verein der Saison 2026/27, sieht die beste Sieben mit Spielwerten und spielt sieben gegen sieben gegen den Computer, mit Stick, drei Tasten, Wurf-Timing, Finten und einer Kamera, die immer in die eigene Angriffsrichtung blickt. Sportspiel, Arcade, Handball-Simulation im Stil mobiler Basketball- und Fußballspiele.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Handball">
+<meta name="apple-mobile-web-app-title" content="HARZ">
 <meta name="theme-color" content="#06080c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -55,6 +55,13 @@ h1,h2,h3,p{margin:0}
 @keyframes ban{0%{transform:skewY(-3deg) scaleX(0);opacity:0}10%{transform:skewY(-3deg) scaleX(1);opacity:1}82%{transform:skewY(-3deg) scaleX(1);opacity:1}100%{transform:skewY(-3deg) scaleX(1.1);opacity:0}}
 #banner .tor{font-size:3.9em;font-style:italic;line-height:1} #banner .who{font-size:1.7em;line-height:1.05;text-transform:uppercase} #banner .who small{display:block;font-family:var(--body);font-weight:800;font-size:.5em;letter-spacing:.1em;opacity:.85}
 #pausebtn{position:absolute;top:.6em;right:calc(.8em + var(--sr));width:2.5em;height:2.5em;background:var(--panel);border:1px solid var(--edge);pointer-events:auto;display:grid;place-items:center}
+#replay{position:absolute;inset:0;display:none;pointer-events:auto;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent 22%,transparent 80%,rgba(0,0,0,.6))}
+#replay.on{display:block}
+#replay span{position:absolute;left:calc(1em + var(--sl));top:.7em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;background:var(--hot);color:#fff;padding:.05em .6em}
+#replay small{position:absolute;left:50%;bottom:.9em;transform:translateX(-50%);font-weight:800;font-size:.7em;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+#app:has(#replay.on) #pad,#app:has(#replay.on) #score,#app:has(#replay.on) #pausebtn{visibility:hidden}
+#btn-b.near{border-color:rgba(255,210,58,1)}
+#btn-b.hot{color:#06080c;border-color:#39d98a;background:radial-gradient(circle at 50% 35%,#7dffb9,#39d98a 70%);box-shadow:0 0 0 .35em rgba(57,217,138,.35),0 0 1.6em rgba(57,217,138,.9);transform:scale(1.08)}
 #pausebtn i{width:.8em;height:.9em;border-left:.26em solid #fff;border-right:.26em solid #fff}
 
 /* ---------- Steuerung ---------- */
@@ -95,7 +102,7 @@ h1,h2,h3,p{margin:0}
 #hub{background:linear-gradient(180deg,rgba(6,8,12,.86) 0,rgba(6,8,12,.3) 30%,rgba(6,8,12,.5) 58%,rgba(6,8,12,.95) 100%);padding-top:.9em;padding-bottom:.6em;gap:.5em}
 #hub>*{margin-left:1.6em;margin-right:1.6em}
 .top{display:flex;align-items:center;gap:1em}
-.mark{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.1em;line-height:.9;text-transform:uppercase} .mark b{color:var(--sig)}
+.mark{font-family:var(--disp);font-weight:900;font-style:italic;font-size:2.1em;line-height:.9;text-transform:uppercase} .mark b{color:var(--sig);font-size:1.25em;letter-spacing:.02em} .mark small{font-size:.42em;letter-spacing:.3em;margin-left:.5em;font-style:normal;vertical-align:.5em;color:var(--text)}
 .top .k{margin-left:auto}
 .tiles{flex:1;min-height:0;display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:.6em;align-items:end}
 .tiles .col{display:grid;gap:.6em}
@@ -169,6 +176,7 @@ h1,h2,h3,p{margin:0}
     <div id="timing"></div>
     <div id="banner"><span class="tor">TOR</span><span class="who"><span id="bwho"></span><small id="bsc"></small></span></div>
     <button id="pausebtn" aria-label="Pause"><i></i></button>
+    <div id="replay"><span>Wiederholung</span><small>Tippen zum Überspringen</small></div>
   </div>
 
   <div id="pad">
@@ -190,11 +198,11 @@ h1,h2,h3,p{margin:0}
   </div>
 
   <section class="screen on" id="hub">
-    <header class="top"><div class="mark">Handball <b>Arena</b></div><span class="k">Saison 2026/27 · 26 Vereine · 7 Länder</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
+    <header class="top"><div class="mark"><b>HARZ</b><small>Handball</small></div><span class="k">Saison 2026/27 · 26 Vereine · 7 Länder</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
     <div class="tiles">
       <button class="tile main" id="t-play"><span class="k">Schnelles Spiel</span><span class="mu"><span id="hub-c0"></span><i>VS</i><span id="hub-c1"></span></span><strong id="hub-mu"></strong><em>Teams wählen</em></button>
       <div class="col">
-        <button class="tile" id="t-how"><span class="k">Pass, Wurf, Finte</span><strong>Steuerung</strong></button>
+        <button class="tile" id="t-how"><span class="k">Würfe, Finte, Ball abnehmen</span><strong>Steuerung</strong></button>
         <button class="tile" id="t-set"><span class="k">Kamera · Ton · Gegner</span><strong>Einstellungen</strong></button>
       </div>
       <div class="col">
@@ -202,7 +210,7 @@ h1,h2,h3,p{margin:0}
         <button class="tile" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
     </div>
-    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen.</p>
+    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen, das Aussehen der Figuren ist frei erfunden.</p>
   </section>
 
   <section class="screen veil" id="select">
@@ -227,8 +235,8 @@ h1,h2,h3,p{margin:0}
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Zum Spieler am Ball wechseln</span>
-      <b>Wurf · Zugriff</b><span>Halten: Ausholen und Sprung. Im grünen Bereich loslassen.</span><span>Aus der Nähe: Ball erobern. Aus der Distanz: Schritt zum Gegner, dann Zugriff.</span>
-      <b>Finte · Block</b><span>Schritt zur Seite, lässt Abwehrspieler ins Leere laufen</span><span>Arme hoch gegen den Wurf</span>
+      <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Ball herausspielen: drücken, wenn der Gegner prellt und die Taste grün leuchtet.</span>
+      <b>Finte · Block</b><span>Schritt zur Seite. Direkt danach Wurf: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
     <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
@@ -238,7 +246,8 @@ h1,h2,h3,p{margin:0}
     <h2>Einstellungen</h2>
     <div class="set">
       <div class="seg">Kamera <div id="o-cam"><button data-v="team">Mein Team</button><button data-v="action">2K-Stil</button><button data-v="tv">TV</button></div></div>
-      <p class="fine" style="max-width:34em;text-align:left">Mein Team: Die Kamera blickt immer in deine Angriffsrichtung. In der Abwehr kommt der Gegner auf dich zu, und der Stick behält seine Richtung. 2K-Stil: Die Kamera steht hinter der Mannschaft mit Ball und schwenkt bei Ballwechsel. TV: Blick von der Seite.</p>
+      <p class="fine" style="max-width:34em;text-align:left">Mein Team: Blick immer in deine Angriffsrichtung, in der Abwehr kommt der Gegner auf dich zu. 2K-Stil: hinter der Mannschaft mit Ball, schwenkt bei Ballwechsel. TV: von der Seite.</p>
+      <div class="seg">Wiederholung <div id="o-rep"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
       <div class="seg">Ton <div id="o-snd"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
       <div class="seg">Gegner <div id="o-diff2"><button data-v="leicht">Leicht</button><button data-v="mittel">Mittel</button><button data-v="schwer">Schwer</button></div></div>
     </div>
@@ -265,6 +274,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

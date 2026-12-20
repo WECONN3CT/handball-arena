@@ -10,9 +10,9 @@ const hyp = Math.hypot;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export const DIFF = {
-  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95, dodge: 0.14 },
-  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1, dodge: 0.3 },
-  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03, dodge: 0.44 }
+  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95, dodge: 0.14, secure: 0.88 },
+  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1, dodge: 0.3, secure: 0.74 },
+  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03, dodge: 0.44, secure: 0.6 }
 };
 
 const fwd = t => (t === 0 ? 1 : -1);
@@ -53,7 +53,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0
+        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0
       });
     }
   }
@@ -71,7 +71,7 @@ export function kickoff(S, t) {
     if (p.gk) { p.x = ownGX(p.team) + f * 1.2; p.y = GC; }
     else { p.x = 20 - f * (k ? KD : OD)[p.role]; p.y = (k ? KY : OY)[p.role]; }
     p.vx = p.vy = 0; p.face = p.team === 0 ? 0 : Math.PI; p.h = 0; p.jumpT = 0; p.shot = null; p.charge = 0; p.charging = false;
-    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0;
+    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0;
   }
   const b = S.ball; b.state = 'held'; b.holder = t * 7 + 2; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [2, 9];
@@ -156,18 +156,29 @@ function giveBall(S, p) {
 }
 
 function holdBall(S) {
-  const b = S.ball, p = S.players[b.holder];
-  // Prellen: wer mit Ball läuft, tippt ihn auf
-  p.drib = !p.gk && !p.shot && p.jumpT <= 0 && p.stun <= 0 && S.phase === 'play' && hyp(p.vx, p.vy) > 1.6;
-  if (p.drib) {
-    const ph = S.t * 6.4 + p.id, a = p.face + 0.5;
-    b.x = p.x + Math.cos(a) * 0.55; b.y = p.y + Math.sin(a) * 0.55; b.h = 0.13 + 0.9 * Math.pow(Math.abs(Math.cos(ph)), 0.8);
-    const n = Math.floor(ph / Math.PI + 0.5); if (n !== p.dribN) { p.dribN = n; ev(S, 'bounce'); }
+  const b = S.ball, p = S.players[b.holder], dt = S.dt || 0;
+  // Prellen: wer frei läuft, prellt durchgehend. Steht ein Gegner nah davor, wird der Ball getragen
+  // und nur etwa alle anderthalb Sekunden einmal geprellt. In dem Moment ist er frei und kann herausgespielt werden.
+  const can = !p.gk && !p.shot && p.jumpT <= 0 && p.stun <= 0 && S.phase === 'play' && hyp(p.vx, p.vy) > 1.6;
+  let drib = false;
+  if (can) {
+    if (oppDist(S, p) > 2.6) { drib = true; p.carryT = 0; }
+    else { p.carryT += dt; if (p.carryT > 1.05) drib = true; if (p.carryT > 1.05 + Math.PI / 6.4) p.carryT = 0; }
+  } else p.carryT = 0;
+  if (drib && !p.drib) p.dph = 0;
+  p.drib = drib; p.open = false;
+  if (drib) {
+    p.dph += dt * 6.4;
+    const a = p.face + 0.5;
+    b.x = p.x + Math.cos(a) * 0.55; b.y = p.y + Math.sin(a) * 0.55; b.h = 0.13 + 0.9 * Math.pow(Math.abs(Math.cos(p.dph)), 0.8);
+    p.open = b.h < 0.8;
+    const n = Math.floor(p.dph / Math.PI + 0.5); if (n !== p.dribN) { p.dribN = n; ev(S, 'bounce'); }
     return;
   }
-  const a = p.face + 1.1, r = p.shot ? 0.25 : 0.38;
+  const hip = p.shot && p.shot.kind === 'hip';
+  const a = p.face + (hip ? 1.35 : 1.1), r = hip ? 0.5 : p.shot ? 0.25 : 0.38;
   b.x = p.x + Math.cos(a) * r; b.y = p.y + Math.sin(a) * r;
-  b.h = (p.shot ? 1.3 + Math.min(1, p.shot.el / 0.2) * 0.8 : p.gk ? 1.25 : 1.05) + p.h;
+  b.h = (hip ? 0.95 : p.shot ? 1.3 + Math.min(1, p.shot.el / 0.2) * 0.8 : p.gk ? 1.25 : 1.05) + p.h;
 }
 
 function looseBall(S, x, y, vx, vy, lastTeam) {
@@ -181,49 +192,65 @@ function doPass(S, p, m) {
   const d = hyp(tx - p.x, ty - p.y) || 1;
   b.state = 'pass'; b.from = p.id; b.target = m.id; b.holder = -1; b.x = p.x; b.y = p.y;
   b.vx = (tx - p.x) / d * spd; b.vy = (ty - p.y) / d * spd; b.tx = tx; b.ty = ty; b.t = 0; b.dur = d / spd; b.tested = {}; b.lastTeam = p.team; b.dist = d;
-  p.armT = 0.3; p.charge = 0; p.charging = false; p.face = Math.atan2(ty - p.y, tx - p.x);
+  p.armT = 0.3; p.thr = 'pass'; p.charge = 0; p.charging = false; p.face = Math.atan2(ty - p.y, tx - p.x);
   m.lastFrom = p.id;
   S.stats.passes[p.team]++;
   if (S.human[p.team] && !m.gk) S.ctrl[p.team] = m.id;
   ev(S, 'pass');
 }
 
+// steht ein Abwehrspieler dicht in der Wurfbahn?
+function blockerAhead(S, p) {
+  const gx = atkGX(p.team), ux = gx - p.x, uy = GC - p.y, d = hyp(ux, uy) || 1;
+  for (const o of S.players) {
+    if (o.team === p.team || o.gk || o.stun > 0) continue;
+    const rx = o.x - p.x, ry = o.y - p.y, along = (rx * ux + ry * uy) / d, perp = Math.abs(rx * uy - ry * ux) / d;
+    if (along > 0.3 && along < 3 && perp < 0.9) return true;
+  }
+  return false;
+}
+
+// Wurfarten: jump = Sprungwurf, dive = Sprungwurf in den Kreis mit Landung (Fallwurf), stand = Schlagwurf, hip = Hüftwurf unter dem Block durch
 function startShot(S, p, ty, q, humanCtl) {
   if (p.shot) return;
   const gx = atkGX(p.team), dG = cdist(p.x, p.y, gx), speed = hyp(p.vx, p.vy);
+  let kind = 'stand';
+  if (S.t - p.feintT < 0.75) kind = 'hip';
+  else if (!humanCtl && blockerAhead(S, p) && Math.random() < 0.4) kind = 'hip';
+  else if (speed > 1.8 || dG < 9.6) kind = dG < 7.9 ? 'dive' : 'jump';
   // el = Zeit seit Ausholen. Der Scheitelpunkt des Sprungs liegt bei 0,31 s: dort loslassen ist perfekt.
-  p.shot = { el: 0, rel: rnd(0.24, 0.36), ty, q, human: !!humanCtl };
+  p.shot = { el: 0, rel: kind === 'hip' ? rnd(0.2, 0.28) : rnd(0.24, 0.36), ty, q, human: !!humanCtl, kind };
   p.charge = 0; p.charging = false; p.drib = false; p.feint = 0;
-  if (speed > 1.8 || dG < 9.6) {
+  if (kind === 'jump' || kind === 'dive') {
     let dx = gx - p.x, dy = GC - p.y; const d = hyp(dx, dy) || 1; dx /= d; dy /= d;
     let ux = dx, uy = dy;
     if (speed > 1.8) { ux = dx * 0.55 + p.vx / speed * 0.45; uy = dy * 0.55 + p.vy / speed * 0.45; const n = hyp(ux, uy) || 1; ux /= n; uy /= n; }
-    const js = speed > 1.8 ? 3.9 : 2.2;
-    p.jumpDur = 0.62; p.jumpT = 0.62; p.jvx = ux * js; p.jvy = uy * js;
-  }
-  ev(S, 'windup', { id: p.id });
+    const js = kind === 'dive' ? 4.5 : speed > 1.8 ? 3.9 : 2.2;
+    p.jumpDur = kind === 'dive' ? 0.7 : 0.62; p.jumpT = p.jumpDur; p.jvx = ux * js; p.jvy = uy * js;
+  } else { p.vx *= 0.35; p.vy *= 0.35; }
+  ev(S, 'windup', { id: p.id, kind });
 }
 
 function releaseShot(S, p) {
-  const sh = p.shot; p.shot = null; p.armT = 0.32;
+  const sh = p.shot; p.shot = null; p.armT = 0.4; p.thr = sh.kind;
   const b = S.ball;
   if (b.state !== 'held' || b.holder !== p.id) return;
   const t = p.team, o = 1 - t, gx = atkGX(t), tp = S.tp[t];
-  const dG = cdist(p.x, p.y, gx), press = oppDist(S, p);
+  const dG = cdist(p.x, p.y, gx), press = oppDist(S, p), hip = sh.kind === 'hip';
   const q = sh.q == null ? 0.6 : sh.q;
-  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? 0.12 : 0);
+  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? 0.12 : 0) + (hip ? 0.05 : 0);
   const ty = sh.ty + gauss() * sigma;
   const sx = p.x, sy = p.y, dx = gx - sx, dy = ty - sy, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
-  const speed = 21 + 8 * q + (p.jumpT > 0 ? 1.5 : 0);
+  const speed = hip ? 19 + 6 * q : sh.kind === 'stand' ? 20 + 7 * q : 21 + 8 * q + (p.jumpT > 0 ? 1.5 : 0);
   S.stats.shots[t]++;
   p.face = Math.atan2(uy, ux);
-  // Block durch Abwehrspieler in der Wurfbahn
+  // Block durch Abwehrspieler in der Wurfbahn. Der Hüftwurf geht meist unter den Armen durch.
   for (const q of S.players) {
     if (q.team !== o || q.gk || q.stun > 0) continue;
     const rx = q.x - sx, ry = q.y - sy, along = rx * ux + ry * uy, perp = Math.abs(rx * uy - ry * ux);
     if (along > 0.4 && along < 3.4 && perp < 0.85) {
       const up = q.blockT > 0;
-      const pb = (up ? 0.75 : 0.3) * (1 - perp / 0.85) * (p.jumpT > 0 && !up ? 0.6 : 1);
+      const pb = (up ? 0.75 : 0.3) * (1 - perp / 0.85) * (p.jumpT > 0 && !up ? 0.6 : 1) * (hip ? 0.25 : 1);
       if (Math.random() < pb) {
         S.stats.blocks[o]++;
         looseBall(S, q.x - ux * 0.4, q.y - uy * 0.4, -ux * rnd(3, 7) + rnd(-3, 3), -uy * rnd(3, 7) + rnd(-3, 3), o);
@@ -233,27 +260,31 @@ function releaseShot(S, p) {
     }
   }
   b.state = 'shot'; b.holder = -1; b.x = sx + ux * 0.4; b.y = sy + uy * 0.4; b.vx = ux * speed; b.vy = uy * speed; b.t = 0; b.lastTeam = t;
-  b.h0 = 2.05 + p.h; b.hT = rnd(0.25, 1.75); b.dist = d; b.h = b.h0;
-  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed };
-  ev(S, 'shot', { id: p.id, power: q });
+  b.h0 = (hip ? 0.95 : 2.05) + p.h; b.hT = hip ? rnd(0.15, 0.9) : rnd(0.25, 1.75); b.dist = d; b.h = b.h0;
+  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25) * (hip ? 1.2 : 1), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed, q, kind: sh.kind, human: sh.human };
+  ev(S, 'shot', { id: p.id, power: q, kind: sh.kind, team: t, perfect: sh.human && q > 0.8 });
 }
 
+// Herausspielen des Balls. Entscheidend ist der Moment: Beim Prellen ist der Ball frei (c.open), dann klappt es fast sicher.
+// Wird der Ball getragen, ist er gesichert. Ein Foul gibt es nicht, ein Fehlgriff kostet nur Zeit.
 function tryTackle(S, d, c, run) {
-  d.armT = 0.25;
+  d.armT = 0.25; d.swipe = 0.3;
   const humanCtrl = S.human[d.team] && S.ctrl[d.team] === d.id;
-  d.cool = run ? 1.4 : 1.2; d.lunge = 0; d.lungeTo = -1;
-  // von vorn (zwischen Ballführer und eigenem Tor) klappt der Zugriff besser als von hinten
+  d.cool = humanCtrl ? 0.8 : 1.0; d.lunge = 0; d.lungeTo = -1;
+  // von vorn (zwischen Ballführer und eigenem Tor) klappt es besser als von hinten
   const gx = ownGX(d.team), front = hyp(d.x - gx, d.y - GC) < hyp(c.x - gx, c.y - GC);
-  const ch = (humanCtrl ? (front ? (run ? 0.2 : 0.28) : 0.12) : S.tp[d.team].tackle) + (c.drib ? 0.04 : 0);
+  let ch;
+  if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1);
+  else ch = S.tp[d.team].tackle * (c.open ? 1.6 : c.drib ? 1 : 0.6);
   if (Math.random() < ch) {
     c.stun = 0.45; c.charge = 0; c.charging = false;
     S.stats.steals[d.team]++;
     giveBall(S, d);
-    ev(S, 'steal', { id: d.id, team: d.team });
+    ev(S, 'steal', { id: d.id, team: d.team, clean: c.open });
   } else {
     // kein Ballgewinn: von vorn wird der Ballführer wenigstens gebremst
-    if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.25; ev(S, 'bump', { id: d.id, team: d.team }); }
-    else { d.stun = humanCtrl ? (run ? 0.6 : 0.42) : 0.38; ev(S, 'tackleFail', { id: d.id }); }
+    if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.22; ev(S, 'bump', { id: d.id, team: d.team }); }
+    else { d.stun = humanCtrl ? (run ? 0.55 : 0.35) : 0.38; ev(S, 'tackleFail', { id: d.id, team: d.team, early: humanCtrl && !c.open }); }
   }
 }
 
@@ -262,7 +293,7 @@ function feint(S, p, mx, my) {
   let fx = gx - p.x, fy = GC - p.y; const d = hyp(fx, fy) || 1; fx /= d; fy /= d;
   const lx = -fy, ly = fx;
   let side = Math.sign(mx * lx + my * ly); if (!side) side = Math.random() < 0.5 ? -1 : 1;
-  p.feint = 0.3; p.fvx = (lx * side * 0.85 + fx * 0.55) * 8.2; p.fvy = (ly * side * 0.85 + fy * 0.55) * 8.2; p.cool = 0.9; p.fside = side;
+  p.feintT = S.t; p.feint = 0.3; p.fvx = (lx * side * 0.85 + fx * 0.55) * 8.2; p.fvy = (ly * side * 0.85 + fy * 0.55) * 8.2; p.cool = 0.9; p.fside = side;
   for (const o of S.players) {
     if (o.team === t || o.gk || o.stun > 0) continue;
     const rx = o.x - p.x, ry = o.y - p.y;
@@ -365,11 +396,14 @@ function human(S, t, I, dt) {
     p.passT = selectPassTarget(S, p, I.mx, I.my);
     if (p.shot && p.shot.human) {
       if (Bup || p.shot.el >= 0.5) {
-        const el = p.shot.el, q = clamp(1 - Math.abs(el - 0.31) / 0.2, 0.12, 1);
+        const el = p.shot.el, quick = Bup && el < 0.15 && p.shot.kind !== 'hip';
+        const q = quick || p.shot.kind === 'hip' ? 0.62 : clamp(1 - Math.abs(el - 0.31) / 0.2, 0.12, 1);
         p.shot.q = q;
+        // nur angetippt: schneller Wurf ohne Sprung. Steht ein Abwehrspieler davor, als Hüftwurf, sonst als Schlagwurf.
+        if (quick) { p.shot.kind = blockerAhead(S, p) ? 'hip' : 'stand'; if (p.jumpT > 0) { p.jumpT = 0; p.h = 0; p.vx *= 0.4; p.vy *= 0.4; } }
         if (Math.abs(I.my) > 0.35) p.shot.ty = GC + Math.sign(I.my) * lerp(0.75, 1.3, (Math.abs(I.my) - 0.35) / 0.65);
         else p.shot.ty = GC + (Math.random() < 0.5 ? -1 : 1) * rnd(0.7, 1.2);
-        ev(S, 'timing', { q, early: el < 0.31, team: t });
+        ev(S, 'timing', { q, early: el < 0.31, team: t, kind: p.shot.kind, quick: quick || p.shot.kind === 'hip' });
         releaseShot(S, p);
       }
     } else if (!p.shot && p.feint <= 0) {
@@ -536,12 +570,12 @@ function aiGK(S, g, dt) {
 function physics(S, dt) {
   const P = S.players, b = S.ball;
   for (const p of P) {
-    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt;
+    p.stun -= dt; p.cool -= dt; p.protect -= dt; p.armT -= dt; p.blockT -= dt; p.lunge -= dt; p.bump -= dt; p.prone -= dt; p.swipe -= dt;
     if (p.feint > 0) { p.feint -= dt; p.vx = p.fvx; p.vy = p.fvy; if (p.feint <= 0) { p.vx *= 0.4; p.vy *= 0.4; } }
     if (p.jumpT > 0) {
       p.jumpT -= dt; p.x += p.jvx * dt; p.y += p.jvy * dt; p.vx = p.jvx; p.vy = p.jvy;
       p.h = Math.sin(Math.PI * clamp(1 - p.jumpT / p.jumpDur, 0, 1)) * 0.62;
-      if (p.jumpT <= 0) { p.h = 0; p.vx *= 0.3; p.vy *= 0.3; }
+      if (p.jumpT <= 0) { p.h = 0; p.vx *= 0.3; p.vy *= 0.3; if (p.thr === 'dive' && p.armT > -0.4 && !p.shot) { p.prone = 0.55; p.stun = Math.max(p.stun, 0.45); } }
     } else {
       if (p.stun > 0) { p.vx *= 0.8; p.vy *= 0.8; }
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -621,11 +655,11 @@ function ballUpdate(S, dt) {
     if (hyp(tg.x - b.x, tg.y - b.y) < 0.9 && tg.stun <= 0) { giveBall(S, tg); ev(S, 'catch'); return; }
     for (const o of P) {
       if (o.id === b.from || o.id === b.target || o.stun > 0 || b.tested[o.id]) continue;
-      if (hyp(o.x - b.x, o.y - b.y) > (o.team === fromTeam ? 0.55 : 0.8)) continue;
+      if (hyp(o.x - b.x, o.y - b.y) > (o.team === fromTeam ? 0.55 : o.blockT > 0 ? 1.45 : 0.8)) continue;
       b.tested[o.id] = 1;
       if (o.team === fromTeam) { if (b.t > 0.15) { giveBall(S, o); ev(S, 'catch'); return; } continue; }
       if (o.jumpT > 0) continue;
-      const ch = o.gk ? 0.85 : (S.human[o.team] && S.ctrl[o.team] === o.id ? 0.8 : S.tp[o.team].icept);
+      const ch = o.gk ? 0.85 : (S.human[o.team] && S.ctrl[o.team] === o.id ? (o.blockT > 0 ? 0.9 : 0.8) : S.tp[o.team].icept);
       if (Math.random() < ch) { S.stats.steals[o.team]++; giveBall(S, o); ev(S, 'steal', { id: o.id, team: o.team, icept: true }); return; }
     }
     if (b.t > b.dur + 0.25) { looseBall(S, b.x, b.y, b.vx * 0.5, b.vy * 0.5, b.lastTeam); return; }
@@ -676,7 +710,7 @@ function ballUpdate(S, dt) {
 const NOIN = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
 
 export function step(S, dt, inputs) {
-  S.t += dt;
+  S.t += dt; S.dt = dt;
   const b = S.ball;
   if (S.phase === 'half' || S.phase === 'end') return;
   if (S.phase === 'pre') {
