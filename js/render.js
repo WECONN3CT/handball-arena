@@ -1,6 +1,6 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=10';
+import { L, W, GY0, GY1, GC } from './sim.js?v=11';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -121,7 +121,7 @@ function looks(p) {
 
 // Posen. Kanäle: Schulter (sx Pendeln vor/zurück, sz Abspreizen, sp den abgespreizten Arm nach vorn führen, sy Drehung um die Armachse), Ellbogen (el), Hüfte (hx, hz), Knie (kn),
 // dazu Rumpf: lean (vor), twist (Drehung), bend (zur Seite), pitch (ganzer Körper kippt nach vorn), roll, hipY.
-const REST = { hipY: 0, pitch: 0, roll: 0, lean: 0.05, twist: 0, bend: 0, head: 0, nod: 0, lsx: 0, lsy: 0, lsz: 0.1, lsp: 0, lel: -0.2, rsx: 0, rsy: 0, rsz: -0.1, rsp: 0, rel: -0.2, lhx: 0, lhz: 0, lkn: 0, rhx: 0, rhz: 0, rkn: 0 };
+const REST = { hipY: 0, pitch: 0, roll: 0, lean: 0.05, twist: 0, bend: 0, head: 0, nod: 0, lsx: 0, lsy: 0, lsz: 0.1, lsp: 0, lel: -0.2, rsx: 0, rsy: 0, rsz: -0.1, rsp: 0, rel: -0.2, lhx: 0, lhz: 0, lkn: 0, lft: 0, rhx: 0, rhz: 0, rkn: 0, rft: 0 };
 const POSE = {
   // Sprung- und Schlagwurf: Ausholen mit hohem Ellbogen, Ball hinter dem Kopf, Gegenarm zeigt zum Tor
   windOver: { rsz: -1.5, rsp: -0.5, rsy: -2.05, rsx: 0, rel: -1.6, twist: -0.8, lean: -0.12, lsx: 0, lsz: 1.25, lsp: 1.25, lel: -0.25, head: 0.5 },
@@ -133,6 +133,9 @@ const POSE = {
   stemm: { lhx: -0.55, lkn: 0.25, rhx: 0.4, rkn: 0.55, hipY: -0.05 },
   jump: { lhx: 0.35, lkn: 0.6, rhx: -1.05, rkn: 1.3, lhz: 0, rhz: -0.15 },
   pass: { rsx: 0, rsz: -1.0, rsp: 1.25, rsy: -0.7, rel: -0.3, twist: 0.5, lean: 0.28, lsx: 0.4, lel: -0.8 },
+  passF: { rsx: 0.1, rsz: -0.45, rsp: 1.5, rsy: 0, rel: -0.35, twist: 0.7, lean: 0.34, lsx: 0.5, lel: -0.9 },
+  clap: { lsx: -1.15, rsx: -1.15, lsz: -0.25, rsz: 0.25, lel: -1.0, rel: -1.0, lean: 0.05, twist: 0 },
+  hips: { lsz: 0.42, rsz: -0.42, lel: -1.9, rel: -1.9, lsx: 0.32, rsx: 0.32 },
   swipe: { lean: 0.5, hipY: -0.12, rsx: -1.2, rsz: -0.2, rel: -0.25, lsx: -0.9, lel: -0.5, lkn: 0.5, rkn: 0.7, lhx: -0.6, rhx: 0.2 },
   catch: { lsx: -1.25, rsx: -1.25, lsz: 0.2, rsz: -0.2, lel: -0.55, rel: -0.55 },
   block: { lsz: 2.9, rsz: -2.9, lel: 0, rel: 0, lsx: -0.12, rsx: -0.12, lean: 0, head: 0 },
@@ -233,19 +236,25 @@ class Figure {
       if (this.air && p.jumpT <= 0 && p.prone <= 0) this.land = 0.22;
     }
     this.pf = p.face; this.ps = speed; this.air = p.jumpT > 0;
-    this.phase += moved * (3.0 + 0.5 * sd);
+    // Schrittlänge wächst mit dem Tempo: im Gehen kurze, im Lauf lange Schritte (ein Doppelschritt gut 3,5 m)
+    this.phase += moved * (lerp(3.3, 1.75, clamp(speed / 6, 0, 1)) + 0.9 * sd);
     const s = Math.sin(this.phase), co = Math.cos(this.phase);
     const held = b.state === 'held' && b.holder === p.id;
     const defending = S.poss !== p.team && !p.gk && S.phase !== 'goal';
     // Grundbewegung: Stand, Lauf, Rückwärtslauf, Seitschritt
-    T.hipY = -0.03 * k + Math.abs(s) * 0.05 * k + Math.sin(time * 2 + p.id) * 0.006;
+    const amp = p.sprint ? 1.15 : 1;
+    T.hipY = -0.035 * k + Math.abs(s) * 0.065 * k * amp + Math.sin(time * 2 + p.id) * 0.006;
     T.roll = clamp(this.turn * 0.03 * k, -0.22, 0.22);
     T.lean = 0.05 + 0.26 * fw * (vf > 0 ? 1 : -0.35) + clamp(this.accel * 0.007, -0.12, 0.16);
-    T.twist = -s * 0.22 * fw;
-    T.lhx = -s * 1.0 * fw * dir; T.rhx = s * 1.0 * fw * dir;
-    T.lkn = fw * (0.25 + 1.15 * Math.max(0, co * dir)) + sd * 0.35; T.rkn = fw * (0.25 + 1.15 * Math.max(0, -co * dir)) + sd * 0.35;
+    T.twist = -s * 0.26 * fw; T.bend = s * 0.05 * fw;
+    T.lhx = -(s * 0.95 + 0.12) * fw * dir * amp; T.rhx = (s * 0.95 - 0.12) * fw * dir * amp;
+    // Fuß rollt ab: vorn setzt die Ferse auf (Zehen hoch), hinten drückt der Ballen ab (Zehen runter)
+    T.lft = fw * (-0.3 * Math.max(0, s) + 0.65 * Math.max(0, -s)); T.rft = fw * (-0.3 * Math.max(0, -s) + 0.65 * Math.max(0, s));
+    T.lkn = fw * (0.22 + 1.35 * Math.max(0, co * dir)) + sd * (0.3 + 0.25 * Math.abs(s)); T.rkn = fw * (0.22 + 1.35 * Math.max(0, -co * dir)) + sd * (0.3 + 0.25 * Math.abs(s));
     T.lhz = sd * (0.08 + 0.3 * (0.5 + 0.5 * s)); T.rhz = -sd * (0.08 + 0.3 * (0.5 - 0.5 * s));
-    T.lsx = s * 0.95 * fw; T.rsx = -s * 0.95 * fw; T.lsz = 0.1 + sd * 0.25; T.rsz = -0.1 - sd * 0.25; T.lel = -(0.2 + 1.25 * Math.min(1, k)); T.rel = T.lel;
+    T.lsx = s * 1.0 * fw * amp; T.rsx = -s * 1.0 * fw * amp; T.lsz = 0.1 + sd * 0.25; T.rsz = -0.1 - sd * 0.25;
+    // Ellbogen: im Lauf gut gebeugt, beim Vorschwung etwas mehr
+    T.lel = -(0.2 + 1.2 * Math.min(1, k) + 0.3 * fw * Math.max(0, -s)); T.rel = -(0.2 + 1.2 * Math.min(1, k) + 0.3 * fw * Math.max(0, s));
     if (!p.gk && !held) T.head = -clamp(wrap(Math.atan2(b.y - p.y, b.x - p.x) - p.face), -0.9, 0.9);
     if (defending && k < 0.9) {
       // Abwehrhaltung: tief, Arme breit, bei Wurfgefahr Hände hoch
@@ -254,8 +263,8 @@ class Figure {
       T.lsz = lerp(T.lsz, near ? 1.9 : 1.15, d); T.rsz = lerp(T.rsz, near ? -1.9 : -1.15, d); T.lel = near ? -0.9 : -0.45; T.rel = T.lel;
     }
     if (held && !p.gk) { T.rsx = -0.7; T.rsz = -0.25; T.rel = -1.5; T.twist *= 0.4; }
-    if (p.drib) { const hn = clamp((b.h - 0.13) / 0.9, 0, 1); T.rsx = -0.25 - 0.55 * hn; T.rsz = -0.3; T.rel = -0.25 - 0.9 * hn; T.lean += 0.1; }
-    if (b.state === 'pass' && b.target === p.id && b.t > b.dur * 0.3) mix(POSE.catch, 1);
+    if (p.drib) { const hn = clamp((b.h - 0.13) / 0.9, 0, 1); T.rsx = -0.25 - 0.55 * hn; T.rsz = -0.3; T.rel = -0.25 - 0.9 * hn; T.lean += 0.1; T.lsz = 0.5; T.lel = -0.95; T.hipY -= 0.03; }
+    if (b.state === 'pass' && b.target === p.id && b.t > b.dur * 0.3) { mix(POSE.catch, 1); T.twist = -clamp(wrap(Math.atan2(b.y - p.y, b.x - p.x) - p.face), -0.8, 0.8) * 0.8; T.lean += 0.08; }
     if (p.lunge > 0 && !held) mix(POSE.swipe, 0.8);
     if (p.swipe > 0 && !held) { mix(POSE.swipe, 1); const u = 1 - p.swipe / 0.3; T.rsz = lerp(-1.1, 0.5, u); T.twist = lerp(-0.5, 0.6, u); }
     if (p.feint > 0) { const sgn = (-Math.sin(p.face) * p.vx + Math.cos(p.face) * p.vy) > 0 ? 1 : -1; T.roll = 0.34 * sgn; T.bend = -0.25 * sgn; T.hipY -= 0.1; T.lkn += 0.4; T.rkn += 0.4; }
@@ -273,13 +282,18 @@ class Figure {
     if (p.push > 0 && !held) mix(POSE.push, 1);
     if (p.bump > 0 && held) { T.lean -= 0.22; T.hipY -= 0.05; T.twist += 0.3; }
     if (p.sprint) T.lean += 0.1;
-    if (k < 0.12 && !defending && !p.gk && !held) { T.bend = Math.sin(time * 0.9 + p.id * 1.7) * 0.05; T.lsz += 0.05; T.rsz -= 0.05; T.hipY -= 0.015; T.lkn += 0.12; T.rkn += 0.12; T.lhx -= 0.06; T.rhx -= 0.06; }
+    if (k < 0.12 && !defending && !p.gk && !held) {
+      // Stand: Gewicht pendelt. Weit weg vom Ball stützt mancher die Hände in die Hüften.
+      T.bend = Math.sin(time * 0.9 + p.id * 1.7) * 0.05; T.lsz += 0.05; T.rsz -= 0.05; T.hipY -= 0.015; T.lkn += 0.12; T.rkn += 0.12; T.lhx -= 0.06; T.rhx -= 0.06;
+      if (p.id % 3 === 0 && Math.hypot(b.x - p.x, b.y - p.y) > 11 && S.phase === 'play') mix(POSE.hips, 1);
+    }
+    if (p.gk && !held && !p.ready && p.saveT <= 0 && Math.abs(b.x - p.x) > 22) { T.lsz = 0.2; T.rsz = -0.2; T.lel = -0.3; T.rel = -0.3; T.hipY += 0.06; T.lkn -= 0.4; T.rkn -= 0.4; T.lhx += 0.2; T.rhx += 0.2; T.lean = 0.04; }
     if (p.blockT > 0) mix(POSE.block, 1);
     // Würfe: Ausholen, Abwurf, Durchschwung
     const kind = p.shot ? p.shot.kind : p.thr, shotArm = !p.shot && p.armT > 0 && !held && kind !== 'pass' && p.swipe <= 0;
     if (p.shot) { mix(kind === 'hip' ? POSE.windHip : POSE.windOver, ease(clamp(p.shot.el / 0.18, 0, 1))); if (kind === 'stand') mix(POSE.stemm, 1); }
     else if (shotArm) { const v = 1 - p.armT / 0.4; mix(kind === 'hip' ? POSE.relHip : POSE.relOver, v < 0.45 ? 1 : 1 - (v - 0.45) / 0.55); if (kind === 'stand') mix(POSE.stemm, 1 - v); }
-    else if (p.armT > 0 && !held && kind === 'pass' && p.swipe <= 0) mix(POSE.pass, clamp(p.armT / 0.2, 0, 1));
+    else if (p.armT > 0 && !held && kind === 'pass' && p.swipe <= 0) { if (p.armT > 0.14) mix(POSE.pass, 1); else mix(POSE.passF, clamp(p.armT / 0.1, 0, 1)); }
     if (p.jumpT > 0) {
       mix(POSE.jump, 1);
       if (kind === 'dive') { const u = clamp(1 - p.jumpT / p.jumpDur, 0, 1); T.pitch = 0.95 * u * u; T.lhx = 0.5; T.rhx = 0.2 - 0.8 * (1 - u); T.rkn = 1.2 * (1 - u) + 0.3; T.lkn = 0.4; }
@@ -290,7 +304,9 @@ class Figure {
     if (S.phase === 'goal' && S.goalTeam !== p.team) mix(POSE.sad, p.gk ? 1 : 0.8);
     if (S.phase === 'goal' && S.goalTeam === p.team && !p.gk) {
       const sc = S.lastScorer && S.lastScorer.num === p.num, j = Math.abs(Math.sin(time * 7 + p.id));
-      mix(sc ? POSE.fist : POSE.cheer, 1); T.hipY = j * 0.13; if (sc) T.rel = -1.2 + Math.sin(time * 14) * 0.5;
+      if (sc) { mix(POSE.fist, 1); T.rel = -1.2 + Math.sin(time * 14) * 0.5; T.hipY = j * 0.13; }
+      else if (p.id % 2) { mix(POSE.clap, 1); const c2 = Math.sin(time * 16 + p.id); T.lsz = -0.25 + 0.3 * c2; T.rsz = 0.25 - 0.3 * c2; T.hipY = 0; }
+      else { mix(POSE.cheer, 1); T.hipY = j * 0.13; }
     }
     // weich überblenden
     const C = this.c, fast = p.shot || p.armT > 0 || p.dive || p.blockT > 0 || this.land > 0 || p.swipe > 0 || p.prone > 0;
@@ -307,7 +323,7 @@ class Figure {
     armQ(B[5], C.lsx, -C.lsp, C.lsz, -C.lsy); B[6].rotation.x = C.lel; armQ(B[8], C.rsx, C.rsp, C.rsz, C.rsy); B[9].rotation.x = C.rel;
     B[11].rotation.set(C.lhx, 0, C.lhz); B[12].rotation.x = C.lkn; B[14].rotation.set(C.rhx, 0, C.rhz); B[15].rotation.x = C.rkn;
     // Füße bleiben beim Stehen und Laufen annähernd waagerecht
-    B[13].rotation.x = -(C.lhx + C.lkn) * 0.6 - C.lean * 0.2; B[16].rotation.x = -(C.rhx + C.rkn) * 0.6 - C.lean * 0.2;
+    B[13].rotation.x = -(C.lhx + C.lkn) * 0.7 + C.lft; B[16].rotation.x = -(C.rhx + C.rkn) * 0.7 + C.rft;
     this.blob.position.set(wx, 0.012, wz); this.blob.scale.setScalar(1 - p.h * 0.5);
   }
 }
