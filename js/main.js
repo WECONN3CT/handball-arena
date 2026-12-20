@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=7';
-import { Arena } from './render.js?v=7';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=7';
-import { createInput } from './input.js?v=7';
-import { audio } from './audio.js?v=7';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=8';
+import { Arena } from './render.js?v=8';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=8';
+import { createInput } from './input.js?v=8';
+import { audio } from './audio.js?v=8';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -207,10 +207,10 @@ function frame(now) {
   const nf = Math.round(dt / STEP); if (nf >= 1 && nf <= 3 && Math.abs(dt - nf * STEP) < 0.004) dt = nf * STEP;
   if (rp) {
     // Wiederholung: die aufgezeichneten Zustände laufen langsam aus einer tiefen Kamera noch einmal ab
-    rp.pos += dt * 0.42 / STEP;
+    rp.pos += dt * 0.5 / STEP;
     const i = Math.floor(rp.pos);
     if (i >= rp.frames.length - 1) endReplay();
-    else { arena.update(rp.frames[i], dt * 0.42, { human: [false, false], me: view.me, cam: 'replay', rp }, (rp.pos - i) * STEP); arena.render(dt); if (mode === 'match' && S) hud(now); return; }
+    else { arena.update(rp.frames[i], dt * 0.5, { human: [false, false], me: view.me, cam: 'replay', rp }, (rp.pos - i) * STEP); arena.render(dt); if (mode === 'match' && S) hud(now); return; }
   }
   if (timeScale < 1 && (now > slowEnd || !S || S.ball.state !== 'shot')) { timeScale = Math.min(1, timeScale + dt * 4); }
   view.zoom += ((timeScale < 1 ? 0.9 : 1) - view.zoom) * Math.min(1, dt * 6);
@@ -226,7 +226,7 @@ function frame(now) {
       if (mode === 'match') {
         rec.push(snap(S)); if (rec.length > 190) rec.shift();
         if (rpWait && S.t > rpWait.goalT + 0.75) {
-          const fr = rec.filter(r => r.t > rpWait.goalT - 1.9 && r.t < rpWait.goalT + 0.55);
+          const fr = rec.filter(r => r.t > rpWait.goalT - 1.35 && r.t < rpWait.goalT + 0.35);
           if (fr.length > 30) { rp = Object.assign({ frames: fr, pos: 0 }, rpWait); arena.cut(fr[0]); $('#replay').classList.add('on'); }
           rpWait = null; if (rp) break;
         }

@@ -274,11 +274,11 @@ function releaseShot(S, p) {
 function tryTackle(S, d, c, run, auto) {
   d.armT = 0.25; d.swipe = 0.3;
   const humanCtrl = S.human[d.team] && S.ctrl[d.team] === d.id;
-  d.cool = humanCtrl ? 0.8 : 1.0; d.lunge = 0; d.lungeTo = -1;
+  d.cool = humanCtrl ? (auto ? 1.2 : 0.8) : 1.0; d.lunge = 0; d.lungeTo = -1;
   // von vorn (zwischen Ballführer und eigenem Tor) klappt es besser als von hinten
   const gx = ownGX(d.team), front = hyp(d.x - gx, d.y - GC) < hyp(c.x - gx, c.y - GC);
   let ch;
-  if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1) * (auto ? 0.72 : 1);
+  if (humanCtrl) ch = (c.open ? (front ? S.tp[c.team].secure : 0.42) : c.drib ? (front ? 0.3 : 0.15) : (front ? 0.12 : 0.06)) * (run ? 0.8 : 1) * (auto ? 0.5 : 1);
   else ch = S.tp[d.team].tackle * (c.open ? 1.6 : c.drib ? 1 : 0.6);
   if (Math.random() < ch) {
     c.stun = 0.45; c.charge = 0; c.charging = false;
