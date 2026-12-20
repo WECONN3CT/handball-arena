@@ -1,9 +1,9 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=13';
-import { Arena } from './render.js?v=13';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=13';
-import { createInput } from './input.js?v=13';
-import { audio } from './audio.js?v=13';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=14';
+import { Arena } from './render.js?v=14';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=14';
+import { createInput } from './input.js?v=14';
+import { audio } from './audio.js?v=14';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -146,6 +146,7 @@ function report(end) {
   const by = {}; for (const s of S.scorers) { const k = s.team + '|' + s.name; by[k] = (by[k] || 0) + 1; }
   const list = t => Object.entries(by).filter(e => e[0].startsWith(t + '|')).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0].split('|')[1] + ' ' + e[1]).join(', ');
   $('#r-sco').textContent = [list(0) && S.teams[0].abbr + ': ' + list(0), list(1) && S.teams[1].abbr + ': ' + list(1)].filter(Boolean).join('   ·   ');
+  { const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; if (end && top) $('#r-sco').textContent = 'Spieler des Spiels: ' + top[0].split('|')[1] + ' (' + top[1] + (top[1] === 1 ? ' Tor)' : ' Tore)') + '   ·   ' + $('#r-sco').textContent; }
   $('#r-go').textContent = end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
   $('#r-menu').textContent = ctx ? 'Zum Menü' : 'Teams wählen';
   show('report');
@@ -217,7 +218,7 @@ function onEvent(e) {
       break;
     case 'tackleFail': if (e.team === view.me && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
     case 'goal': {
-      audio.goal();
+      audio.goal(); audio.net(); if (e.team === view.me) audio.fanfare();
       const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
       b.style.setProperty('--bc', light ? '#14161b' : k.main); b.style.setProperty('--bt', k.main === '#f6c915' || k.main === '#ffd500' || k.main === '#ffd200' ? '#111' : '#fff');
       $('#bwho').textContent = (e.num !== '' ? e.num + ' ' : '') + e.name; $('#bsc').textContent = S.teams[0].abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + S.teams[1].abbr;
@@ -239,6 +240,13 @@ function onEvent(e) {
 // ---------------------------------------------------------------- Schleife
 
 const STEP = 1 / 60;
+// Hallenstimmung: im eigenen Angriff klatscht und trommelt das Publikum alle paar Sekunden im Takt
+let beat = 0; const BEAT = [0, 0.5, 1.0, 1.25, 1.5];
+function crowdBeat(dt) {
+  if (mode !== 'match' || !S || S.phase !== 'play' || S.poss !== view.me) return;
+  const a = beat % 7, b = a + dt; beat += dt;
+  BEAT.forEach((t, i) => { if (a < t && b >= t) { audio.clap(); if (i % 2 === 0) audio.drum(); } });
+}
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
@@ -256,6 +264,7 @@ function frame(now) {
   view.zoom += ((timeScale < 1 ? 0.9 : 1) - view.zoom) * Math.min(1, dt * 6);
   dt *= timeScale;
   if (S && !paused) {
+    crowdBeat(dt);
     acc += dt; let n = 0;
     if (mode === 'match') view.held = input.held();
     while (acc >= STEP - 1e-6 && n++ < 5) {

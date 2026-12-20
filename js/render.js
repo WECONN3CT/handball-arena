@@ -1,6 +1,6 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=13';
+import { L, W, GY0, GY1, GC } from './sim.js?v=14';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -57,8 +57,8 @@ function buildBody(o) {
   const shorts = ca => (Math.abs(ca) > 0.95 ? 'jersey' : 'shorts');
   loft([
     [0.81, 0.05, 0.07, one(0), 'shorts'], [0.85, 0.115, 0.092, one(0), 'shorts'], [0.9, 0.152, 0.106, one(0), 'shorts'], [0.95, 0.168, 0.116, one(0), shorts], [1.0, 0.173, 0.12, one(0), shorts], [1.04, 0.17, 0.116, two(0, 1, 0.3), shorts], [1.07, 0.166, 0.112, two(0, 1, 0.5), 'shorts'],
-    [1.07, 0.171, 0.117, two(0, 1, 0.5), 'jersey'], [1.11, 0.158, 0.108, two(0, 1, 0.8), jersey], [1.16, 0.151, 0.103, one(1), jersey], [1.22, 0.157, 0.106, two(1, 2, 0.3), jersey], [1.28, 0.169, 0.111, two(1, 2, 0.6), jersey],
-    [1.34, 0.183, 0.119, one(2), jersey, 0.008], [1.4, 0.195, 0.124, one(2), jersey, 0.012], [1.46, 0.203, 0.121, one(2), jersey, 0.008], [1.51, 0.204, 0.112, one(2), jersey, 0.002], [1.545, 0.192, 0.1, one(2), jersey],
+    [1.07, 0.171, 0.117, two(0, 1, 0.5), 'jersey'], [1.11, 0.158, 0.108, two(0, 1, 0.8), jersey], [1.16, 0.151, 0.103, one(1), jersey], [1.22, 0.157, 0.106, two(1, 2, 0.3), jersey], [1.2699, 0.167, 0.11, two(1, 2, 0.55), jersey], [1.2701, 0.167, 0.11, two(1, 2, 0.55), jersey], [1.28, 0.169, 0.111, two(1, 2, 0.6), jersey],
+    [1.34, 0.183, 0.119, one(2), jersey, 0.008], [1.3699, 0.189, 0.1215, one(2), jersey, 0.01], [1.3701, 0.189, 0.1215, one(2), jersey, 0.01], [1.4, 0.195, 0.124, one(2), jersey, 0.012], [1.46, 0.203, 0.121, one(2), jersey, 0.008], [1.4899, 0.2037, 0.1155, one(2), jersey, 0.004], [1.4901, 0.2037, 0.1155, one(2), jersey, 0.004], [1.51, 0.204, 0.112, one(2), jersey, 0.002], [1.545, 0.192, 0.1, one(2), jersey],
     [1.572, 0.14, 0.086, two(2, 3, 0.3), jersey], [1.592, 0.092, 0.074, two(2, 3, 0.5), jersey], [1.606, 0.063, 0.063, one(3), jersey],
     [1.606, 0.053, 0.056, one(3), 'skin'], [1.64, 0.05, 0.054, two(3, 4, 0.4), 'skin'], [1.68, 0.05, 0.055, two(3, 4, 0.7), 'skin']
   ], 20, 0);

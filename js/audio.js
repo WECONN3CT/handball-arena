@@ -58,5 +58,10 @@ export const audio = {
   ooh() { this.swell(0.28, 0.6); },
   bounce() { this.tone(110, 0.07, 'sine', 0.2, 55); },
   feint() { this.burst(0.12, 1200, 0.16); },
-  click() { this.tone(660, 0.05, 'triangle', 0.12); }
+  click() { this.tone(660, 0.05, 'triangle', 0.12); },
+  // Hallenstimmung: Trommel und rhythmisches Klatschen, Netz beim Tor, kurze Fanfare beim eigenen Treffer
+  drum() { this.tone(82, 0.22, 'sine', 0.3, 42); },
+  clap() { this.burst(0.06, 2300, 0.13); this.burst(0.05, 1500, 0.08); },
+  net() { this.burst(0.32, 3600, 0.16); },
+  fanfare() { if (!ctx) return; [392, 523, 659, 784].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'square', 0.06), i * 110)); }
 };
