@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { createMatch, step, nextHalf, displayClock } from './sim.js?v=18';
-import { Arena, athleteReady } from './render.js?v=18';
-import { emblem } from './logo.js?v=18';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=18';
-import { createInput } from './input.js?v=18';
-import { audio } from './audio.js?v=18';
+import { createMatch, step, nextHalf, displayClock } from './sim.js?v=19';
+import { Arena, athleteReady } from './render.js?v=19';
+import { emblem } from './logo.js?v=19';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=19';
+import { createInput } from './input.js?v=19';
+import { audio } from './audio.js?v=19';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -260,6 +260,8 @@ function onEvent(e) {
     case 'double': if (e.team === view.me) toast('Doppeln!', 700); break;
     case 'foul': audio.whistle(); break;
     case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
+    case 'penalty': setTimeout(() => toast((e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
+    case 'penaltyEnd': if (mode === 'match') toast(e.team === view.me ? e.name + ' ist zurück' : S.teams[e.team].abbr + ' wieder komplett', 1200); break;
     case 'catch': audio.catch(); break;
     case 'bounce': audio.bounce(); break;
     case 'feint': audio.feint(); break;
@@ -349,6 +351,7 @@ function frame(now) {
   if (mode === 'match' && S) hud(now);
 }
 
+const lastPen = ['', ''];
 let lastClock = '', lastSc = '', lastAtk = null, lastFill = -1, lastStam = -1, lastTired = null, lastHot = -1, lastGk = null;
 function hud(now) {
   const c = displayClock(S); if (c !== lastClock) { lastClock = c; $('#clock').textContent = c; }
@@ -362,6 +365,12 @@ function hud(now) {
   if (fill !== lastFill) { lastFill = fill; $('#m-fill').setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); $('#m-zone').setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== lastStam) { lastStam = stam; $('#stickbase').style.setProperty('--s', stam); }
   if (p.tired !== lastTired) { lastTired = p.tired; $('#stickbase').classList.toggle('tired', !!p.tired); }
+  // Zeitstrafen: Restzeit in Spielminuten unter dem Vereinskürzel
+  for (let t = 0; t < 2; t++) {
+    let rest = 0, n = 0; for (const q of S.players) if (q.team === t && q.out > 0) { n++; rest = Math.max(rest, q.out / q.outDur * 120); }
+    const txt = n ? (n > 1 ? '2× ' : '') + '2 MIN ' + Math.floor(rest / 60) + ':' + String(Math.floor(rest % 60)).padStart(2, '0') : '';
+    if (txt !== lastPen[t]) { lastPen[t] = txt; const e = $('#pen' + t); e.textContent = txt; e.classList.toggle('on', !!txt); }
+  }
   $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && S.poss === 0);
   if (toastT && now > toastT) { toastT = 0; $('#toast').classList.remove('on'); }
 }

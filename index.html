@@ -53,6 +53,7 @@ h1,h2,h3,p{margin:0}
 #intro-em svg{display:block;width:9.5em;height:9.5em;filter:drop-shadow(0 .4em 1.2em rgba(0,0,0,.6))}
 #intro .wm{font-family:var(--disp);font-weight:900;font-style:italic;text-transform:uppercase;line-height:.82;text-shadow:0 .08em .5em rgba(0,0,0,.7)} #intro .wm b{display:block;font-size:7.2em;color:var(--sig);letter-spacing:.01em} #intro .wm small{display:block;font-size:1.75em;letter-spacing:.42em;font-style:normal;margin-top:.25em;color:var(--text)}
 #intro .skip{position:absolute;right:calc(1.2em + var(--sr));bottom:1em;font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);opacity:0;transition:opacity .4s} #intro.play .skip{opacity:.8} #intro.logo .skip{opacity:0}
+#score .t{position:relative} #score .pen{position:absolute;left:0;right:0;top:100%;margin-top:.15em;font-family:var(--body);font-style:normal;font-weight:800;font-size:.5em;letter-spacing:.06em;text-align:center;background:var(--hot);color:#fff;padding:.1em 0;display:none;white-space:nowrap} #score .pen.on{display:block}
 #bug{position:absolute;left:calc(.9em + var(--sl));top:.75em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.15em;letter-spacing:.04em;color:var(--sig);opacity:.85;text-shadow:0 .08em .4em #000}
 #app:has(#replay.on) #bug{visibility:hidden}
 #vs{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;white-space:nowrap;background:var(--panel);border-left:.3em solid var(--home);border-right:.3em solid var(--away);padding:.25em 1em;font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:1.5em;opacity:0}
@@ -191,9 +192,9 @@ h1,h2,h3,p{margin:0}
 
   <div id="hud">
     <div id="score">
-      <div class="t home"><span id="cr0"></span><span class="ab" id="ab0">SCM</span><span class="n" id="sc0">0</span></div>
+      <div class="t home"><span id="cr0"></span><span class="ab" id="ab0">SCM</span><span class="n" id="sc0">0</span><i class="pen" id="pen0"></i></div>
       <div class="mid"><span class="clock" id="clock">00:00</span><span class="hz" id="hz">1. HALBZEIT</span></div>
-      <div class="t away"><span id="cr1"></span><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span></div>
+      <div class="t away"><span id="cr1"></span><span class="ab" id="ab1">THW</span><span class="n" id="sc1">0</span><i class="pen" id="pen1"></i></div>
     </div>
     <div id="bug">HARZ</div>
     <div id="vs"><b id="vs-a"></b><i>gegen</i><b id="vs-b"></b></div>
@@ -264,7 +265,7 @@ h1,h2,h3,p{margin:0}
       <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
       <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf gleich danach: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
-    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler, dann folgt ein Siebenmeter. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
+    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
@@ -306,6 +307,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=18"></script>
+<script type="module" src="js/main.js?v=19"></script>
 </body>
 </html>

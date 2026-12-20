@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC } from './sim.js?v=18';
-import { SIL, SIL_W } from './logo.js?v=18';
+import { L, W, GY0, GY1, GC } from './sim.js?v=19';
+import { SIL, SIL_W } from './logo.js?v=19';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -258,7 +258,7 @@ class Figure {
     this.phase += moved * (lerp(3.3, 1.75, clamp(speed / 6, 0, 1)) + 0.9 * sd);
     const s = Math.sin(this.phase), co = Math.cos(this.phase);
     const held = b.state === 'held' && b.holder === p.id;
-    const defending = S.poss !== p.team && !p.gk && S.phase !== 'goal';
+    const benched = p.out > 0, defending = S.poss !== p.team && !p.gk && S.phase !== 'goal' && !benched;
     // Grundbewegung: Stand, Lauf, Rückwärtslauf, Seitschritt
     const amp = p.sprint ? 1.15 : 1;
     T.hipY = -0.035 * k + Math.abs(s) * 0.065 * k * amp + Math.sin(time * 2 + p.id) * 0.006;
@@ -278,7 +278,7 @@ class Figure {
       // Abwehrhaltung: tief, Arme breit, bei Wurfgefahr Hände hoch
       const d = 1 - k * 0.8, hs = b.state === 'held' ? S.players[b.holder] : null, near = hs && Math.hypot(hs.x - p.x, hs.y - p.y) < 3.2;
       T.hipY -= 0.11 * d; T.lhx -= 0.45 * d; T.rhx -= 0.45 * d; T.lkn += 0.85 * d; T.rkn += 0.85 * d; T.lhz += 0.16 * d; T.rhz -= 0.16 * d; T.lean = 0.2;
-      T.lsz = lerp(T.lsz, near ? 1.9 : 1.15, d); T.rsz = lerp(T.rsz, near ? -1.9 : -1.15, d); T.lel = near ? -0.9 : -0.45; T.rel = T.lel;
+      T.lsz = lerp(T.lsz, near ? 1.9 : 0.8, d); T.rsz = lerp(T.rsz, near ? -1.9 : -0.8, d); T.lel = near ? -0.9 : -1.05; T.rel = T.lel; if (!near) { T.lsx = lerp(T.lsx, -0.35, d); T.rsx = lerp(T.rsx, -0.35, d); }
     }
     if (held && !p.gk) { T.rsx = -0.7; T.rsz = -0.25; T.rel = -1.5; T.twist *= 0.4; }
     if (p.drib) { const hn = clamp((b.h - 0.13) / 0.9, 0, 1); T.rsx = -0.25 - 0.55 * hn; T.rsz = -0.3; T.rel = -0.25 - 0.9 * hn; T.lean += 0.1; T.lsz = 0.5; T.lel = -0.95; T.hipY -= 0.03; }
@@ -317,6 +317,8 @@ class Figure {
       if (p.id % 3 === 0 && Math.hypot(b.x - p.x, b.y - p.y) > 11 && S.phase === 'play') mix(POSE.hips, 1);
     }
     if (p.gk && !held && !p.ready && p.saveT <= 0 && Math.abs(b.x - p.x) > 22) { T.lsz = 0.2; T.rsz = -0.2; T.lel = -0.3; T.rel = -0.3; T.hipY += 0.06; T.lkn -= 0.4; T.rkn -= 0.4; T.lhx += 0.2; T.rhx += 0.2; T.lean = 0.04; }
+    // Zeitstrafe: steht an der Seitenlinie, Hände in den Hüften, schaut dem Spiel zu
+    if (benched) { mix(POSE.hips, 1); T.lean = 0.06; T.hipY = 0; }
     if (p.blockT > 0) mix(POSE.block, 1);
     // Würfe: Ausholen, Abwurf, Durchschwung
     const kind = p.shot ? p.shot.kind : p.thr, shotArm = !p.shot && p.armT > 0 && !held && kind !== 'pass' && p.swipe <= 0;
@@ -390,7 +392,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=18')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=19')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -522,7 +524,7 @@ class Athlete extends Figure {
       const busy = p.gk || p.shot || p.jumpT > 0 || p.prone > 0 || p.stun > 0 || p.feint > 0 || p.lunge > 0 || p.swipe > 0 || p.blockT > 0 || p.clinch > 0 || p.push > 0 || p.bump > 0 || this.land > 0 || mv.goal || (mv.defending && mv.k < 0.9);
       const sp = mv.speed, sc = this.root.scale.y;
       let tl = 0, tu = 0;
-      if (!busy) { const fwd = sp < 0.4 ? 1 : clamp(mv.fw / sp, 0, 1); tl = clamp((fwd - 0.55) / 0.3, 0, 1); tu = held || mv.catching || p.armT > 0 || p.clamp > 0 ? 0 : tl; }
+      if (!busy) { const fwd = sp < 0.4 ? 1 : clamp(mv.fw / sp, 0, 1); tl = clamp((fwd - 0.55) / 0.3, 0, 1); tu = held || mv.catching || p.armT > 0 || p.clamp > 0 || p.out > 0 ? 0 : tl; }
       const kk = Math.min(1, (dt || 0.016) * 9); this.lw += (tl - this.lw) * kk; this.uw += (tu - this.uw) * kk;
       if (this.lw > 0.01) {
         const CL = A.clips; let ca, cb, mixv, pha, phb, stride;
