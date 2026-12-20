@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=22';
-import { SIL, SIL_W } from './logo.js?v=22';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=23';
+import { SIL, SIL_W } from './logo.js?v=23';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -133,6 +133,12 @@ const POSE = {
   relHip: { rsz: -0.95, rsp: 1.3, rsy: 0, rsx: 0, rel: -0.15, twist: 0.7, lean: 0.3, bend: 0.32, hipY: -0.1, lsx: 0.4, lsz: 0.3, lel: -1.0, lkn: 0.55, rkn: 0.3, lhx: -0.5, rhx: 0.35 },
   // Schlagwurf aus dem Stand: Stemmschritt mit dem linken Bein
   stemm: { lhx: -0.55, lkn: 0.25, rhx: 0.4, rkn: 0.55, hipY: -0.05 },
+  // Schlagwurf seitlich am Block vorbei. Side: auf der Wurfarmseite, Arm weit außen auf Schulterhöhe, Rumpf kippt mit.
+  // Lean: auf der anderen Seite, der Oberkörper knickt weit zur Gegenhand ab, der Arm kommt über den Kopf.
+  windSide: { rsz: -1.5, rsp: -0.95, rsy: -0.5, rsx: 0, rel: -0.5, twist: -0.9, lean: 0.02, bend: -0.34, roll: -0.16, lsx: 0, lsz: 0.9, lsp: 1.0, lel: -0.5, head: 0.55, hipY: -0.08 },
+  relSide: { rsz: -1.35, rsp: 1.1, rsy: 0, rsx: 0, rel: -0.1, twist: 0.9, lean: 0.26, bend: -0.4, roll: -0.2, lsx: 0.4, lsz: 0.25, lsp: 0, lel: -1.15, head: -0.35, hipY: -0.1 },
+  windLean: { rsz: -2.35, rsp: -0.35, rsy: -1.9, rsx: 0, rel: -1.35, twist: -0.6, lean: 0, bend: 0.42, roll: 0.2, lsx: -0.2, lsz: 0.55, lsp: 0.3, lel: -1.0, head: 0.3, hipY: -0.08 },
+  relLean: { rsz: -2.2, rsp: 0.95, rsy: -0.5, rsx: 0, rel: -0.2, twist: 0.65, lean: 0.3, bend: 0.5, roll: 0.24, lsx: 0.3, lsz: 0.3, lsp: 0, lel: -1.2, head: -0.2, hipY: -0.1 },
   // Absprung vom linken Bein: es hängt lang nach unten, das rechte ist im Knie nach hinten angewinkelt
   jump: { lhx: 0.42, lkn: 0.28, rhx: -0.5, rkn: 1.75, lhz: 0.05, rhz: -0.12, lft: 0.5, rft: 0.4 },
   pass: { rsx: 0, rsz: -1.0, rsp: 1.25, rsy: -0.7, rel: -0.3, twist: 0.5, lean: 0.28, lsx: 0.4, lel: -0.8 },
@@ -322,8 +328,9 @@ class Figure {
     if (p.blockT > 0) mix(POSE.block, 1);
     // Würfe: Ausholen, Abwurf, Durchschwung
     const kind = p.shot ? p.shot.kind : p.thr, shotArm = !p.shot && p.armT > 0 && !held && kind !== 'pass' && p.swipe <= 0;
-    if (p.shot) { mix(kind === 'hip' ? POSE.windHip : POSE.windOver, ease(clamp(p.shot.el / 0.18, 0, 1))); if (kind === 'stand') mix(POSE.stemm, 1); }
-    else if (shotArm) { const v = 1 - p.armT / 0.4; mix(kind === 'hip' ? POSE.relHip : POSE.relOver, v < 0.45 ? 1 : 1 - (v - 0.45) / 0.55); if (kind === 'stand') mix(POSE.stemm, 1 - v); }
+    const wsd = kind === 'stand' ? (p.shot ? p.shot.side || 0 : p.thrSide || 0) : 0;
+    if (p.shot) { const w = ease(clamp((p.shot.w != null ? p.shot.w : p.shot.el) / 0.18, 0, 1)); mix(wsd > 0 ? POSE.windSide : wsd < 0 ? POSE.windLean : kind === 'hip' ? POSE.windHip : POSE.windOver, w); if (kind === 'stand') mix(POSE.stemm, wsd ? w : 1); }
+    else if (shotArm) { const v = 1 - p.armT / 0.4; mix(wsd > 0 ? POSE.relSide : wsd < 0 ? POSE.relLean : kind === 'hip' ? POSE.relHip : POSE.relOver, v < 0.45 ? 1 : 1 - (v - 0.45) / 0.55); if (kind === 'stand') mix(POSE.stemm, 1 - v); }
     else if (p.armT > 0 && !held && kind === 'pass' && p.swipe <= 0) { if (p.armT > 0.14) mix(POSE.pass, 1); else mix(POSE.passF, clamp(p.armT / 0.1, 0, 1)); }
     if (p.jumpT > 0) {
       mix(POSE.jump, 1);
@@ -396,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=22')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=23')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {

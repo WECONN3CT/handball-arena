@@ -1,10 +1,10 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=22';
-import { Arena, athleteReady } from './render.js?v=22';
-import { emblem } from './logo.js?v=22';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=22';
-import { createInput } from './input.js?v=22';
-import { audio } from './audio.js?v=22';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=23';
+import { Arena, athleteReady } from './render.js?v=23';
+import { emblem } from './logo.js?v=23';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=23';
+import { createInput } from './input.js?v=23';
+import { audio } from './audio.js?v=23';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -290,9 +290,12 @@ function renderCup() {
 
 let toastT = 0;
 function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); toastT = performance.now() + (ms || 1300); }
+let shotHints = 0; try { shotHints = +localStorage.getItem('harz.shots') || 0; } catch (err) {}
 function timing(e) {
   const t = $('#timing'), good = e.q > 0.8, ok = e.q > 0.45;
-  t.textContent = e.quick ? (e.kind === 'hip' ? 'Hüftwurf' : 'Schlagwurf') : good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät';
+  const name = S.seven ? '' : e.kind === 'hip' ? 'Hüftwurf' : e.kind === 'stand' ? 'Schlagwurf' : e.kind === 'dive' ? 'Fallwurf' : 'Sprungwurf';
+  t.textContent = e.quick ? (name || 'Schnell') : (name ? name + ' · ' : '') + (good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät');
+  if (!S.seven) { shotHints++; try { localStorage.setItem('harz.shots', shotHints); } catch (err) {} }
   t.style.color = e.quick ? 'var(--sig)' : good ? 'var(--ok)' : ok ? 'var(--sig)' : 'var(--hot)';
   t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
 }
@@ -335,6 +338,7 @@ function onEvent(e) {
     case 'save': audio.save(); toast('Parade ' + e.name + '!'); break;
     case 'post': audio.post(); toast('Pfosten!'); break;
     case 'block': audio.save(); toast('Block!'); break;
+    case 'beat': if (e.up && e.human && mine(e.team)) toast(e.kind === 'stand' ? 'Am Block vorbei!' : e.kind === 'hip' ? 'Unter dem Block durch!' : 'Über den Block!', 800); break;
     case 'steal': audio.catch(); toast(duo() ? S.teams[e.team].abbr + ': ' + (e.icept ? 'Abgefangen!' : 'Ballgewinn!') : e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
     case 'passive': audio.whistle(); toast('Zeitspiel'); break;
     case 'restart': toast(e.kind === 'gk' ? (mine(e.team) ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && mine(e.team) ? 1600 : 900); break;
@@ -423,7 +427,8 @@ function padHud(t, k) {
   if (atk !== Lh.atk) { Lh.atk = atk; P.el.classList.toggle('def', !atk); }
   const gkc = p.gk && b.state === 'held' && b.holder === p.id; if (gkc !== Lh.gk) { Lh.gk = gkc; P.el.classList.toggle('gk', gkc); }
   const hot = atk || !arena.steal2 ? 0 : arena.steal2[t]; if (hot !== Lh.hot) { Lh.hot = hot; P.bb.classList.toggle('hot', hot === 3); P.bb.classList.toggle('near', hot === 2); }
-  const fill = p.shot && p.shot.human ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
+  const fill = p.shot && p.shot.human && !p.shot.auto && p.shot.kind !== 'pre' ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
+  const hint = atk && shotHints < 8 && !S.seven && !p.gk && b.state === 'held' && b.holder === p.id; if (hint !== Lh.hint) { Lh.hint = hint; P.el.classList.toggle('hint', hint); }
   if (fill !== Lh.fill || atk !== Lh.atk2) { Lh.fill = fill; Lh.atk2 = atk; P.fill.setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); P.zone.setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== Lh.stam) { Lh.stam = stam; P.base.style.setProperty('--s', stam); }
   if (p.tired !== Lh.tired) { Lh.tired = p.tired; P.base.classList.toggle('tired', !!p.tired); }

@@ -218,10 +218,10 @@ function holdBall(S) {
     const n = Math.floor(p.dph / Math.PI + 0.5); if (n !== p.dribN) { p.dribN = n; ev(S, 'bounce'); }
     return;
   }
-  const hip = p.shot && p.shot.kind === 'hip';
-  const a = p.face + (hip ? 1.35 : 1.1), r = hip ? 0.5 : p.shot ? 0.25 : 0.38;
+  const hip = p.shot && p.shot.kind === 'hip', sw = p.shot && p.shot.kind === 'stand' && !S.seven ? p.shot.side || 0 : 0;
+  const a = p.face + (sw ? sw * 1.25 : hip ? 1.35 : 1.1), r = sw ? 0.62 : hip ? 0.5 : p.shot ? 0.25 : 0.38;
   b.x = p.x + Math.cos(a) * r; b.y = p.y + Math.sin(a) * r;
-  b.h = (hip ? 0.95 : p.shot ? 1.3 + Math.min(1, p.shot.el / 0.2) * 0.8 : p.gk ? 1.25 : 1.05) + p.h;
+  b.h = (sw ? 1.45 : hip ? 0.95 : p.shot ? 1.3 + Math.min(1, p.shot.w / 0.2) * 0.8 : p.gk ? 1.25 : 1.05) + p.h;
 }
 
 function looseBall(S, x, y, vx, vy, lastTeam) {
@@ -255,48 +255,94 @@ function blockerAhead(S, p) {
   return false;
 }
 
-// Wurfarten: jump = Sprungwurf, dive = Sprungwurf in den Kreis mit Landung (Fallwurf), stand = Schlagwurf, hip = Hüftwurf unter dem Block durch
+// Wurfarten: jump = Sprungwurf über den Block, dive = Sprungwurf in den Kreis mit Landung (Fallwurf),
+// stand = Schlagwurf vom Boden seitlich am Block vorbei, hip = Hüftwurf unter den Armen durch.
+// Mensch: Die Taste startet eine kurze Ausholphase ('pre'). Loslassen in dieser Zeit = Schlagwurf (nach einer Finte Hüftwurf),
+// weiter halten = Absprung zum Sprungwurf, dann am höchsten Punkt loslassen.
+const PRE = 0.15;
+// Abwehrspieler in der Wurfbahn: Vorzeichen sagt, auf welcher Seite der Bahn er steht (+1 = links in Wurfrichtung)
+function laneSide(S, p) {
+  const gx = atkGX(p.team), ux = gx - p.x, uy = GC - p.y, d = hyp(ux, uy) || 1; let best = 9, side = 0;
+  for (const o of S.players) {
+    if (o.team === p.team || o.gk || o.stun > 0) continue;
+    const rx = o.x - p.x, ry = o.y - p.y, along = (rx * ux + ry * uy) / d, cr = (ux * ry - uy * rx) / d;
+    if (along > 0.3 && along < 3.6 && Math.abs(cr) < 1.1 && along < best) { best = along; side = cr >= 0 ? 1 : -1; }
+  }
+  return side;
+}
+function airShot(S, p) {
+  const gx = atkGX(p.team), dG = cdist(p.x, p.y, gx), speed = hyp(p.vx, p.vy), sh = p.shot, kind = dG < 7.9 ? 'dive' : 'jump';
+  sh.kind = kind; sh.el = 0;
+  let dx = gx - p.x, dy = GC - p.y; const d = hyp(dx, dy) || 1; dx /= d; dy /= d;
+  let ux = dx, uy = dy;
+  if (speed > 1.8) { ux = dx * 0.55 + p.vx / speed * 0.45; uy = dy * 0.55 + p.vy / speed * 0.45; const n = hyp(ux, uy) || 1; ux /= n; uy /= n; }
+  const js = kind === 'dive' ? 4.5 : speed > 1.8 ? 3.9 : 2.2;
+  p.jumpDur = kind === 'dive' ? 0.7 : 0.62; p.jumpT = p.jumpDur; p.jvx = ux * js; p.jvy = uy * js;
+  ev(S, 'windup', { id: p.id, kind });
+}
+// Wurf vom Boden. my = Stick quer zum Tor: bestimmt die Seite am Block vorbei und die Ecke.
+function groundShot(S, p, my, kind) {
+  const sh = p.shot, gx = atkGX(p.team), ux = gx - p.x, uy = GC - p.y;
+  sh.kind = kind; sh.auto = true; sh.el = 0; sh.rel = kind === 'hip' ? 0.15 : 0.2;
+  // Seite: links in Wurfrichtung ist (-uy, ux). Mit Stick dorthin, sonst weg vom Abwehrspieler in der Bahn.
+  const lat = my * Math.sign(ux || 1), ls = laneSide(S, p);
+  sh.side = Math.abs(lat) > 0.3 ? Math.sign(lat) : ls ? -ls : Math.random() < 0.5 ? -1 : 1;
+  p.vx *= 0.4; p.vy *= 0.4;
+  ev(S, 'windup', { id: p.id, kind });
+}
 function startShot(S, p, ty, q, humanCtl) {
   if (p.shot) return;
   const gx = atkGX(p.team), dG = cdist(p.x, p.y, gx), speed = hyp(p.vx, p.vy);
-  let kind = 'stand';
-  if (S.seven) kind = 'stand';
-  else if (S.t - p.feintT < 0.75) kind = 'hip';
-  else if (!humanCtl && blockerAhead(S, p) && Math.random() < 0.4) kind = 'hip';
-  else if (speed > 1.8 || dG < 9.6) kind = dG < 7.9 ? 'dive' : 'jump';
-  // el = Zeit seit Ausholen. Der Scheitelpunkt des Sprungs liegt bei 0,31 s: dort loslassen ist perfekt.
-  p.shot = { el: 0, rel: kind === 'hip' ? rnd(0.2, 0.28) : rnd(0.24, 0.36), ty, q, human: !!humanCtl, kind };
   p.charge = 0; p.charging = false; p.drib = false; p.feint = 0;
-  if (kind === 'jump' || kind === 'dive') {
-    let dx = gx - p.x, dy = GC - p.y; const d = hyp(dx, dy) || 1; dx /= d; dy /= d;
-    let ux = dx, uy = dy;
-    if (speed > 1.8) { ux = dx * 0.55 + p.vx / speed * 0.45; uy = dy * 0.55 + p.vy / speed * 0.45; const n = hyp(ux, uy) || 1; ux /= n; uy /= n; }
-    const js = kind === 'dive' ? 4.5 : speed > 1.8 ? 3.9 : 2.2;
-    p.jumpDur = kind === 'dive' ? 0.7 : 0.62; p.jumpT = p.jumpDur; p.jvx = ux * js; p.jvy = uy * js;
-  } else { p.vx *= 0.35; p.vy *= 0.35; }
-  ev(S, 'windup', { id: p.id, kind });
+  if (S.seven) {
+    // el = Zeit seit Ausholen, perfekt bei 0,31 s
+    p.shot = { el: 0, w: 0, rel: rnd(0.24, 0.36), ty, q, human: !!humanCtl, kind: 'stand', side: 0 };
+    p.vx *= 0.35; p.vy *= 0.35; ev(S, 'windup', { id: p.id, kind: 'stand' }); return;
+  }
+  if (humanCtl) { p.shot = { el: 0, w: 0, rel: 9, ty, q, human: true, kind: 'pre', side: 0 }; return; }
+  p.shot = { el: 0, w: 0, rel: rnd(0.24, 0.36), ty, q, human: false, kind: 'pre', side: 0 };
+  const blk = blockerAhead(S, p), r = Math.random();
+  if (S.t - p.feintT < 0.75) groundShot(S, p, 0, 'hip');
+  else if (blk && r < 0.36) groundShot(S, p, 0, 'stand');
+  else if (blk && r < 0.56) groundShot(S, p, 0, 'hip');
+  else if (speed > 1.8 || dG < 9.6) airShot(S, p);
+  else { groundShot(S, p, 0, 'stand'); p.shot.rel = rnd(0.22, 0.3); }
+  p.shot.auto = false;
+  if (p.shot.kind === 'hip') p.shot.rel = rnd(0.18, 0.26); else if (p.shot.kind === 'stand' && blk) p.shot.rel = rnd(0.2, 0.26);
 }
 
 function releaseShot(S, p) {
-  const sh = p.shot; p.shot = null; p.armT = 0.4; p.thr = sh.kind;
+  const sh = p.shot; p.shot = null; p.armT = 0.4; p.thr = sh.kind === 'pre' ? 'stand' : sh.kind; p.thrSide = sh.kind === 'stand' && !S.seven ? sh.side || 0 : 0;
   const b = S.ball;
   if (b.state !== 'held' || b.holder !== p.id) return;
   const t = p.team, o = 1 - t, gx = atkGX(t), tp = S.tp[t];
-  const dG = cdist(p.x, p.y, gx), press = oppDist(S, p), hip = sh.kind === 'hip';
+  if (sh.kind === 'pre') sh.kind = 'stand';
+  const dG = cdist(p.x, p.y, gx), press = oppDist(S, p), hip = sh.kind === 'hip', stand = sh.kind === 'stand', air = p.jumpT > 0;
+  const side = stand && !S.seven ? sh.side || 0 : 0;
   const q = sh.q == null ? 0.6 : sh.q;
-  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) * (1 + (1 - p.fit) * 0.7) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? 0.12 : 0) + (hip ? 0.05 : 0);
+  // Streuung: Der Sprungwurf ist aus der Distanz genauer, der Schlagwurf verliert hinter 8,5 m; in der Luft stört der Gegner weniger
+  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) * (1 + (1 - p.fit) * 0.7) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? (air ? 0.07 : 0.12) : 0) + (hip ? 0.05 : 0) + (side ? 0.02 + Math.max(0, dG - 8.5) * 0.03 : 0);
   const ty = sh.ty + gauss() * sigma;
-  const sx = p.x, sy = p.y, dx = gx - sx, dy = ty - sy, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
-  const speed = hip ? 19 + 6 * q : sh.kind === 'stand' ? 20 + 7 * q : 21 + 8 * q + (p.jumpT > 0 ? 1.5 : 0);
+  // der Schlagwurf verlässt die Hand seitlich neben dem Körper: so geht der Ball am Block vorbei
+  let sx = p.x, sy = p.y;
+  if (side) { const ax = gx - p.x, ay = GC - p.y, ad = hyp(ax, ay) || 1; sx += -ay / ad * side * 0.62; sy += ax / ad * side * 0.62; }
+  const dx = gx - sx, dy = ty - sy, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
+  const speed = hip ? 19 + 6 * q : stand ? 20 + 7 * q : 21 + 8 * q + (air ? 1.5 : 0) + (dG > 9 ? 0.8 : 0);
   S.stats.shots[t]++;
   p.face = Math.atan2(uy, ux);
   // Block durch Abwehrspieler in der Wurfbahn. Der Hüftwurf geht meist unter den Armen durch.
+  let screened = false, faced = 0;
   for (const q of S.players) {
     if (q.team !== o || q.gk || q.stun > 0) continue;
     const rx = q.x - sx, ry = q.y - sy, along = rx * ux + ry * uy, perp = Math.abs(rx * uy - ry * ux);
+    if (along > 0.4 && along < 3.4 && perp < 1.5) screened = true;
+    if (along > 0.4 && along < 3.4 && Math.abs((q.x - p.x) * uy - (q.y - p.y) * ux) < 0.85) faced = q.blockT > 0 ? 2 : Math.max(faced, 1);
     if (along > 0.4 && along < 3.4 && perp < 0.85) {
       const up = q.blockT > 0;
-      const pb = (up ? 0.75 : 0.3) * (1 - perp / 0.85) * (p.jumpT > 0 && !up ? 0.6 : 1) * (hip ? 0.25 : 1);
+      // Springt der Block mit, hilft beim Sprungwurf nur der richtige Moment: am höchsten Punkt geht der Ball drüber.
+      // Der Schlagwurf geht seitlich vorbei: gegen hochgerissene Arme fast immer, gegen einen stehenden Abwehrspieler hängt es an der Seite.
+      const base = hip ? (up ? 0.19 : 0.075) : stand ? (up ? 0.22 : 0.34) : air ? (up ? lerp(0.85, 0.2, clamp((sh.q == null ? 0.55 : sh.q), 0, 1)) : 0.16) : (up ? 0.75 : 0.3);
+      const pb = base * (1 - perp / 0.85);
       if (Math.random() < pb) {
         S.stats.blocks[o]++;
         looseBall(S, q.x - ux * 0.4, q.y - uy * 0.4, -ux * rnd(3, 7) + rnd(-3, 3), -uy * rnd(3, 7) + rnd(-3, 3), o);
@@ -306,8 +352,10 @@ function releaseShot(S, p) {
     }
   }
   b.state = 'shot'; b.holder = -1; b.x = sx + ux * 0.4; b.y = sy + uy * 0.4; b.vx = ux * speed; b.vy = uy * speed; b.t = 0; b.lastTeam = t;
-  b.h0 = (hip ? 0.95 : 2.05) + p.h; b.hT = hip ? rnd(0.15, 0.9) : rnd(0.25, 1.75); b.dist = d; b.h = b.h0;
-  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25) * (hip ? 1.2 : 1), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed, q, kind: sh.kind, human: sh.human };
+  b.h0 = (hip ? 0.95 : side ? 1.5 : 2.05) + p.h; b.hT = hip ? rnd(0.15, 0.9) : side ? rnd(0.2, 1.45) : rnd(0.25, 1.75); b.dist = d; b.h = b.h0;
+  // am Block vorbei geworfen sieht der Torwart den Ball spät
+  if (faced) ev(S, 'beat', { id: p.id, team: t, kind: sh.kind, up: faced === 2, human: sh.human });
+  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25) * (hip ? 1.2 : side && screened ? 1.3 : 1), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed, q, kind: sh.kind, human: sh.human };
   ev(S, 'shot', { id: p.id, power: q, kind: sh.kind, team: t, perfect: sh.human && q > 0.8 });
 }
 
@@ -488,16 +536,17 @@ function human(S, t, I, dt) {
   p.passT = -1;
   if (holder === p) {
     p.passT = selectPassTarget(S, p, I.mx, I.my);
-    if (p.shot && p.shot.human) {
-      if (Bup || p.shot.el >= 0.5) {
-        const el = p.shot.el, quick = Bup && el < 0.15 && p.shot.kind !== 'hip';
-        const q = quick || p.shot.kind === 'hip' ? 0.62 : clamp(1 - Math.abs(el - 0.31) / 0.2, 0.12, 1);
-        p.shot.q = q;
-        // nur angetippt: schneller Wurf ohne Sprung. Steht ein Abwehrspieler davor, als Hüftwurf, sonst als Schlagwurf.
-        if (quick) { p.shot.kind = blockerAhead(S, p) ? 'hip' : 'stand'; if (p.jumpT > 0) { p.jumpT = 0; p.h = 0; p.vx *= 0.4; p.vy *= 0.4; } }
-        if (Math.abs(I.my) > 0.35) p.shot.ty = GC + Math.sign(I.my) * lerp(0.75, 1.3, (Math.abs(I.my) - 0.35) / 0.65);
-        else p.shot.ty = GC + (Math.random() < 0.5 ? -1 : 1) * rnd(0.7, 1.2);
-        ev(S, 'timing', { q, early: el < 0.31, team: t, kind: p.shot.kind, quick: quick || p.shot.kind === 'hip' });
+    if (p.shot && p.shot.human && !p.shot.auto) {
+      const aim = () => { if (Math.abs(I.my) > 0.35) p.shot.ty = GC + Math.sign(I.my) * lerp(0.75, 1.3, (Math.abs(I.my) - 0.35) / 0.65); else p.shot.ty = GC + (p.shot.side ? p.shot.side * Math.sign(atkGX(t) - p.x) : Math.random() < 0.5 ? -1 : 1) * rnd(0.7, 1.2); };
+      if (p.shot.kind === 'pre') {
+        // angetippt: Wurf vom Boden. Nach einer Finte als Hüftwurf, sonst als Schlagwurf seitlich am Block vorbei.
+        if (Bup || !I.b) { const kind = S.t - p.feintT < 0.9 ? 'hip' : 'stand'; groundShot(S, p, I.my, kind); p.shot.q = 0.7; aim(); ev(S, 'timing', { q: 0.7, team: t, kind, quick: true }); }
+        else if (p.shot.el >= PRE) airShot(S, p);
+      } else if (Bup || !I.b || p.shot.el >= 0.5) {
+        const el = p.shot.el, quick = S.seven && el < 0.15;
+        const q = quick ? 0.62 : clamp(1 - Math.abs(el - 0.31) / 0.2, 0.12, 1);
+        p.shot.q = q; aim();
+        ev(S, 'timing', { q, early: el < 0.31, team: t, kind: p.shot.kind, quick });
         releaseShot(S, p);
       }
     } else if (!p.shot && p.feint <= 0) {
@@ -690,7 +739,7 @@ function physics(S, dt) {
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.h = p.blockT > 0 ? Math.sin(Math.PI * clamp(p.blockT / 0.6, 0, 1)) * 0.35 : 0;
     }
-    if (p.shot) { p.shot.el += dt; if (!p.shot.human && p.shot.el >= p.shot.rel) releaseShot(S, p); else if (p.shot.human && p.shot.el > 0.62) { p.shot.q = 0.12; releaseShot(S, p); } }
+    if (p.shot) { p.shot.el += dt; p.shot.w += dt; if ((!p.shot.human || p.shot.auto) && p.shot.el >= p.shot.rel) releaseShot(S, p); else if (p.shot.human && p.shot.el > 0.62) { p.shot.q = 0.12; releaseShot(S, p); } }
     if (p.gk) {
       const gx = ownGX(p.team), f = fwd(p.team);
       p.y = clamp(p.y, GY0 - 2.2, GY1 + 2.2);

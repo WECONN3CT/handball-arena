@@ -105,6 +105,9 @@ h1,h2,h3,p{margin:0}
 .padc.def .btn .df{display:flex} .padc.def .btn .at{display:none}
 #btn-b{right:calc(1.3em + var(--sr));bottom:calc(1.3em + var(--sb));width:6.6em;height:6.6em;color:var(--sig);border-color:rgba(255,210,58,.9)}
 #btn-b svg.ic{width:2.3em;height:2.3em}
+.shint{position:absolute;right:212%;bottom:4%;white-space:nowrap;text-align:right;font:600 .68em/1.35 var(--f, inherit);letter-spacing:.02em;color:#f3f5f8;background:rgba(6,8,12,.72);padding:.35em .6em;border-left:.2em solid var(--sig);opacity:0;transition:opacity .25s;pointer-events:none;text-transform:none}
+.shint i{font-style:normal;color:var(--sig);text-transform:uppercase;font-size:.9em;margin-right:.25em}
+.padc.hint:not(.def) .shint{opacity:1}
 #meter{position:absolute;left:-.5em;top:-.5em;width:calc(100% + 1em);height:calc(100% + 1em);transform:rotate(-90deg);pointer-events:none;stroke-width:5}
 #btn-a{right:calc(8.7em + var(--sr));bottom:calc(.9em + var(--sb));width:5.1em;height:5.1em}
 #btn-c{right:calc(5.9em + var(--sr));bottom:calc(7em + var(--sb));width:4.7em;height:4.7em;color:#8fe1ff;border-color:rgba(143,225,255,.75)}
@@ -229,6 +232,7 @@ h1,h2,h3,p{margin:0}
     <button class="btn" id="btn-b" aria-label="Wurf oder Zugriff">
       <svg id="meter" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="rgba(255,255,255,.16)" fill="none"/><circle id="m-zone" cx="50" cy="50" r="46" stroke="#39d98a" fill="none" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="-40" opacity="0"/><circle id="m-fill" cx="50" cy="50" r="46" stroke="#ffd23a" fill="none" pathLength="100" stroke-dasharray="0 100"/></svg>
       <span class="at"><svg class="ic" viewBox="0 0 24 24"><circle cx="15" cy="9" r="5.5"/><path d="M2 20l6-5M3 14l3-2M8 21l2-3"/></svg><b>Wurf</b></span>
+      <span class="shint"><i>Tippen</i> Schlagwurf<br><i>Halten</i> Sprungwurf</span>
       <span class="df"><svg class="ic" viewBox="0 0 24 24"><path d="M6 13V6a1.6 1.6 0 0 1 3.2 0v5V4.5a1.6 1.6 0 0 1 3.2 0V11 5.5a1.6 1.6 0 0 1 3.2 0V12l1.4-2.2a1.6 1.6 0 0 1 2.8 1.6l-3 6.2c-1 2-2.6 3.4-5.6 3.4C8 21 6 18.5 6 15z"/></svg><b>Zugriff</b></span>
     </button>
   </div>
@@ -273,8 +277,8 @@ h1,h2,h3,p{margin:0}
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Tippen: zum Spieler am Ball wechseln. Halten: ein zweiter Abwehrspieler doppelt.</span>
-      <b>Wurf · Zugriff</b><span>Halten: Sprungwurf, im grünen Bereich loslassen. Tippen: schneller Schlagwurf, vor einem Gegner Hüftwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
-      <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf gleich danach: Hüftwurf am Block vorbei.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
+      <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
+      <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
     <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     <button class="go" id="h-ok">Verstanden</button>
@@ -322,6 +326,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=22"></script>
+<script type="module" src="js/main.js?v=23"></script>
 </body>
 </html>
