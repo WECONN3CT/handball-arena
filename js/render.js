@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=30';
-import { SIL, SIL_W } from './logo.js?v=30';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=31';
+import { SIL, SIL_W } from './logo.js?v=31';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=30')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=31')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {

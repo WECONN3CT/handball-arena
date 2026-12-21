@@ -234,6 +234,7 @@ h1,h2,h3,p{margin:0}
 .srow.on{border-color:var(--sig);background:rgba(255,210,58,.12)} .srow.no{opacity:.4} .srow small{color:var(--mute);font-size:.72em;font-weight:800;letter-spacing:.06em} .srow b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .srow em{font-style:normal;font-family:var(--disp);font-weight:900;color:var(--sig);text-align:right}
 .srow i{display:block;height:.42em;background:rgba(255,255,255,.14)} .srow i u{display:block;height:100%;background:#3ddc84} .srow i u.mid{background:#ffd23a} .srow i u.low{background:var(--hot)}
 .pvbox{display:flex;gap:.4em;flex:none} .pvbox .court{flex:1;min-width:0} .pvbox .chip{font-size:.84em} .pv{flex:none;width:5.8em;height:10.2em;position:relative;border:1px solid var(--edge);background:#131b2c} .pv canvas{display:block;width:100%;height:100%} .pv span{position:absolute;left:0;right:0;bottom:.25em;text-align:center;font-size:.6em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 .3em}
+#howto{justify-content:flex-start;padding-top:.5em;padding-bottom:.6em;gap:.4em} #howto h2{margin:0} .hsc{flex:1;min-height:0;width:100%;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:.6em}
 .grid4{display:grid;grid-template-columns:auto auto auto;gap:.4em 1.6em;text-align:left;font-size:.84em;align-items:center;max-width:92%} .grid4 b{font-family:var(--disp);font-weight:900;font-size:1.15em;text-transform:uppercase;color:var(--sig);white-space:nowrap}
 .set{display:grid;gap:.6em;justify-items:start}
 .steps{display:grid;gap:.4em;text-align:left;font-size:.92em;counter-reset:s;padding:0;margin:0} .steps li{list-style:none;counter-increment:s;display:flex;gap:.7em;align-items:baseline} .steps li::before{content:counter(s);font-family:var(--disp);font-weight:900;color:var(--sig);font-size:1.3em}
@@ -329,6 +330,7 @@ h1,h2,h3,p{margin:0}
 
   <section class="screen veil center" id="howto">
     <h2>Steuerung</h2>
+    <div class="hsc">
     <div class="grid4">
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
@@ -336,8 +338,10 @@ h1,h2,h3,p{margin:0}
       <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
       <b>Legende</b><span>Du steuerst nur deinen eigenen Spieler, die Kamera bleibt nah bei ihm. Deine Mitspieler spielen selbst. Ohne Ball im Angriff: Pass-Taste fordert den Ball, er kommt, sobald der Passweg frei ist.</span><span>In der Abwehr deckst du deinen Bereich. Pass-Taste halten ruft einen zweiten Mann zum Doppeln. Aus Toren, Vorlagen, Ballgewinnen und Fehlern entsteht deine Spielnote.</span>
       <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
+      <b>Spielzüge</b><span>Kreuzen: mit dem Ball quer auf einen Rückraumspieler zulaufen, er läuft hinter dir vorbei und ist frei. Der ballferne Außen läuft von selbst an den Kreis ein. Nach Ballgewinn sprinten die Außen zum Gegenstoß, nach einem Gegentor geht die schnelle Mitte.</span><span>Deine Mitspieler stehen 6:0 am Kreis, treten zum Ballführer heraus, sichern die Lücke dahinter und decken den Kreisläufer. Du übernimmst den Mann am Ball.</span>
     </div>
     <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
+    </div>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
 
@@ -434,6 +438,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=30"></script>
+<script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=30';
-import { Arena, athleteReady } from './render.js?v=30';
-import { emblem } from './logo.js?v=30';
-import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=30';
-import { createInput } from './input.js?v=30';
-import { audio } from './audio.js?v=30';
-import * as K from './career.js?v=30';
-import * as WMX from './wm.js?v=30';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=30';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=31';
+import { Arena, athleteReady } from './render.js?v=31';
+import { emblem } from './logo.js?v=31';
+import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=31';
+import { createInput } from './input.js?v=31';
+import { audio } from './audio.js?v=31';
+import * as K from './career.js?v=31';
+import * as WMX from './wm.js?v=31';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=31';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -547,7 +547,8 @@ function onEvent(e) {
   }
   switch (e.type) {
     case 'whistle': audio.whistle(e.soft); break;
-    case 'kickoff': toast('Anwurf ' + S.teams[e.team].abbr); break;
+    case 'kickoff': toast((e.quick ? 'Schnelle Mitte ' : 'Anwurf ') + S.teams[e.team].abbr); break;
+    case 'play': if (mine(e.team)) toast(e.kind === 'cross' ? 'Kreuzen!' : 'Außen läuft ein', 900); break;
     case 'pass': audio.pass(); if (e.run && mine(e.team)) toast('In den Lauf!', 700); break;
     case 'double': if (mine(e.team)) toast('Doppeln!', 700); break;
     case 'foul': audio.whistle(); break;

@@ -38,6 +38,7 @@ export function createMatch(o) {
     // Karriere: pro[t] ist der eine Spieler, den der Mensch in Team t steuert (-1 = ganzes Team wie gewohnt). call = wann er den Ball gefordert hat.
     pro: [-1, -1], call: [-9, -9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
     buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
+    tac: [newTac(), newTac()], threat: [null, null], mark: [{}, {}], presser: [-1, -1], presser2: [-1, -1], chaser: [-1, -1],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null, bench: [[], []], subT: [0, 0],
     stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001] },
@@ -67,7 +68,7 @@ export function createMatch(o) {
 
 function ev(S, type, d) { S.events.push(Object.assign({ type }, d || {})); }
 
-export function kickoff(S, t) {
+export function kickoff(S, t, quick) {
   const KD = [3, 6, 0.35, 6, 3, 2.2], KY = [2.5, 6, 10, 14, 17.5, 12];
   const OD = [5, 7, 4.5, 7, 5, 3.6], OY = [3, 6.5, 10, 13.5, 17, 10];
   for (const p of S.players) {
@@ -81,9 +82,18 @@ export function kickoff(S, t) {
   const kh = pick(t); if (kh.id !== t * 7 + 2) { kh.x = 20 - fwd(t) * 0.35; kh.y = 10; }
   const b = S.ball; b.state = 'held'; b.holder = kh.id; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
   S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [S.pro[0] >= 0 ? S.pro[0] : pick(0).id, S.pro[1] >= 0 ? S.pro[1] : pick(1).id]; S.seven = null;
-  S.phase = 'pre'; S.phaseT = 1.5; park(S); autoSub(S, 0); autoSub(S, 1);
+  S.phase = 'pre'; S.phaseT = quick ? 1.15 : 1.5; park(S); autoSub(S, 0); autoSub(S, 1);
+  for (let k = 0; k < 2; k++) { const T = S.tac[k]; T.by = GC; T.brk = -9; T.play = null; T.swap = null; T.inId = -1; T.nextPlay = S.t + rnd(5, 8); }
+  if (quick) {
+    // schnelle Mitte: das Team, das gerade getroffen hat, ist noch nicht ganz zurück. Der Torschütze steht noch jenseits der Mittellinie.
+    S.tac[t].brk = S.t + S.phaseT + 3.8;
+    const o = 1 - t, sc = S.lastScorer && S.lastScorer.id >= 0 ? S.players[S.lastScorer.id] : null, late = [];
+    if (sc && sc.team === o && !sc.gk && !(sc.out > 0)) late.push(sc);
+    else { const w = S.players[o * 7 + (Math.random() < 0.5 ? 4 : 0)]; if (!(w.out > 0)) late.push(w); }
+    for (const q of late) { q.x = 20 + fwd(o) * 1.8; if (Math.abs(q.y - 10) < 4) q.y = q.y < 10 ? 5.5 : 14.5; }
+  }
   holdBall(S);
-  ev(S, 'kickoff', { team: t });
+  ev(S, 'kickoff', { team: t, quick: !!quick });
 }
 
 export function nextHalf(S) {
@@ -93,25 +103,117 @@ export function nextHalf(S) {
 
 // ---------------------------------------------------------------- Formationen
 
-const AD = [1.7, 10.6, 11.8, 10.6, 1.7, 6.85], AY = [1.3, 4.4, 10, 15.6, 18.7, 10];
+// Taktik je Team: brk = bis wann der Tempogegenstoß läuft, play = laufender Spielzug, swap = zwei Rückraumspieler haben nach dem Kreuzen die Plätze getauscht,
+// pivY = Lücke, die der Kreisläufer gerade sucht, inId = Außen, der als zweiter Kreisläufer eingelaufen ist, press = wer zuletzt herausgetreten ist
+function newTac() { return { by: GC, brk: -9, play: null, nextPlay: 6, swap: null, swapT: -9, pivY: GC, pivT: 0, inId: -1, inT: -9, press: -1 }; }
+
+const AD = [2.3, 12.1, 12.5, 12.1, 2.3, 6.85], AY = [1.5, 4.6, 10, 15.4, 18.5, 10];
 function attackSlot(S, p) {
-  const t = p.team, gx = atkGX(t), f = fwd(t), tt = S.t, r = p.role, b = S.ball;
-  if (b.state === 'held' && b.holder === gkId(t)) {
+  const t = p.team, gx = atkGX(t), f = fwd(t), tt = S.t, b = S.ball, T = S.tac[t];
+  let r = p.role;
+  const h = b.state === 'held' ? S.players[b.holder] : null;
+  if (h && h.id === gkId(t)) {
     // der eigene Torwart hat den Ball: der Rückraum bietet sich kurz an, der Kreisläufer rückt nach, die Außen starten zum Gegenstoß
-    return { x: ownGX(t) + f * [24, 10.5, 9, 10.5, 24, 16][r], y: [2.5, 4.5, 10, 15.5, 17.5, 10][r] };
+    return { x: ownGX(t) + f * [24, 10.5, 9, 10.5, 24, 16][r], y: [2.5, 4.5, 10, 15.5, 17.5, 10][r], run: 1 };
   }
+  if (tt < T.brk) {
+    // Tempogegenstoß und schnelle Mitte: die Außen sprinten als erste Welle in die Ecken, der Kreisläufer durch die Mitte an den Kreis,
+    // der Rückraum rückt als zweite Welle in drei Bahnen nach und bleibt knapp vor dem Ball anspielbar
+    if (r === 0 || r === 4) return { x: gx - f * 3.4, y: r === 0 ? 2.6 : 17.4, run: 1 };
+    if (r === 5) return { x: gx - f * 7.3, y: GC + (p.y < GC ? -1.3 : 1.3), run: 1 };
+    const ahead = Math.abs(gx - b.x) - 3.5;
+    return { x: gx - f * Math.max(10.6, ahead), y: [0, 5.2, 10, 14.8][r], run: 1 };
+  }
+  // nach dem Kreuzen bleiben die beiden auf dem Platz des anderen
+  let crossed = false;
+  if (T.swap && tt < T.swapT && r >= 1 && r <= 3) { if (p.id === T.swap[0]) { r = S.players[T.swap[1]].role; crossed = true; } else if (p.id === T.swap[1]) { r = S.players[T.swap[0]].role; crossed = true; } }
+  // der eingelaufene Außen steht als zweiter Kreisläufer auf seiner Seite am Kreis
+  if (p.id === T.inId && tt < T.inT) { const y = GC + (p.role === 0 ? -3.3 : 3.3); return { x: gx - f * (creaseDepth(y) + 0.85), y, run: 1 }; }
   let d = AD[r], y = AY[r];
-  if (r === 1 || r === 3) { d += Math.sin(tt * 0.9 + r + t) * 1.0; y += (b.y - GC) * 0.12; }
-  if (r === 2) { d += Math.sin(tt * 0.7 + t) * 0.8; y += Math.sin(tt * 0.45 + 1 + t) * 1.6; }
-  if (r === 5) { y = GC + Math.sin(tt * 0.55 + t * 2) * 2.8; d = creaseDepth(y) + 0.85; }
-  if (r === 0 || r === 4) { d += Math.sin(tt * 0.6 + r) * 0.4; }
-  return { x: gx - f * d, y };
+  if (r >= 1 && r <= 3) {
+    y += (b.y - GC) * 0.12;
+    // Stoßen: der Nachbar des Ballführers kommt aus der Tiefe entgegen und nimmt den Ball in der Vorwärtsbewegung an, danach pendelt er zurück
+    const hr = h && h.team === t && !h.gk ? h.role : -1;
+    if (hr >= 0 && h.id !== p.id && (hr === 5 || Math.abs(AY[hr] - AY[r]) < 6.2)) d -= 1.3;
+    d += Math.sin(tt * 0.8 + r * 2 + t) * 0.3;
+    // Kreuzen: wer hinter dem Ballführer vorbeiläuft, bleibt dabei hinter ihm
+    if (crossed && h && h.team === t && (h.id === T.swap[0] || h.id === T.swap[1]) && T.play && !T.play.passed) d = Math.max(d, cdist(h.x, h.y, gx) + 1.5);
+    // der Außen ist eingelaufen: der Halbe auf dieser Seite zieht etwas breiter
+    if (T.inId >= 0 && tt < T.inT) { const side = S.players[T.inId].role === 0 ? 1 : 3; if (r === side) y += side === 1 ? -1.6 : 1.6; }
+  }
+  if (r === 5) { y = T.pivY; d = creaseDepth(y) + 0.85; }
+  if (r === 0 || r === 4) { d += Math.sin(tt * 0.6 + r) * 0.35; }
+  return { x: gx - f * d, y, run: crossed ? 1 : 0 };
 }
 const DY = [3.2, 6.0, 8.7, 14.0, 16.8, 11.3];
+const HGAP = 1.15, HTK = 0.65, FEINT = 0.3, CGAP = 1.05, TKL = 0.5, LAG = 0.4, ANT = 1.35, ABS = 0.38, PIVW = 0.75, DSP = 6.2;   // Abstimmung der Abwehr und der Ballführer, gemessen mit hbtest/eng.mjs
 function defendSlot(S, p) {
   const t = p.team, gx = ownGX(t), f = fwd(t), b = S.ball;
-  const y = DY[p.role] + clamp((b.y - GC) * 0.28, -2, 2);
+  const y = DY[p.role] + clamp((S.tac[t].by - GC) * 0.3, -2.3, 2.3);   // die Reihe verschiebt mit etwas Verzögerung: schnelles Passspiel reißt Lücken
   return { x: gx + f * (creaseDepth(y) + 0.9), y };
+}
+
+// Taktik eines Teams für diesen Schritt: Gegenstoß beenden, Lücke für den Kreisläufer suchen, Spielzüge ansagen
+function tactics(S, t, dt) {
+  const T = S.tac[t], b = S.ball, o = 1 - t, gx = atkGX(t), f = fwd(t);
+  if (S.poss !== t) { T.play = null; T.inId = -1; T.swap = null; T.brk = -9; if (!T.idle) { T.idle = true; T.nextPlay = Math.random() < 0.3 ? S.t + 99 : 0; } return; }
+  if (T.idle) { T.idle = false; T.want = Math.random() < 0.55 ? 'cross' : 'in'; if (T.nextPlay < S.t) T.nextPlay = S.t + rnd(2, 5); else T.nextPlay = S.t + 99; }
+  const h = b.state === 'held' ? S.players[b.holder] : null;
+  const mine = id => S.human[t] && S.ctrl[t] === id;
+  // der Gegenstoß ist vorbei, sobald fünf Abwehrspieler wieder vor ihrem Kreis stehen
+  if (S.t < T.brk) { let back = 0; for (const q of S.players) if (q.team === o && !q.gk && !(q.out > 0) && Math.abs(q.x - gx) < 10.5) back++; if (back >= 5) T.brk = -9; }
+  // Kreisläufer: sucht die Lücke zwischen zwei Abwehrspielern, am liebsten dort, wo der Ballführer ihn anspielen kann
+  T.pivT -= dt;
+  if (T.pivT <= 0) {
+    T.pivT = 0.4;
+    const pressY = S.presser[o] >= 0 ? defendSlot(S, S.players[S.presser[o]]).y : -99, inY = T.inId >= 0 && S.t < T.inT ? GC + (S.players[T.inId].role === 0 ? -3.3 : 3.3) : -99;
+    let best = T.pivY, bs = -1e9;
+    for (let y = GC - 4.5; y <= GC + 4.51; y += 0.75) {
+      const x = gx - f * (creaseDepth(y) + 0.85); let m = 9;
+      for (const q of S.players) if (q.team === o && !q.gk && !(q.out > 0)) { const d = hyp(q.x - x, q.y - y); if (d < m) m = d; }
+      let sc = Math.min(m, 2.4) - Math.abs(y - b.y) * 0.07 - Math.abs(y - T.pivY) * 0.14;
+      if (h && h.team === t && !h.gk && h.role !== 5 && laneClear(S, h, { x, y }, 0.9)) sc += 0.6;
+      if (Math.abs(y - pressY) < 1.3) sc += 0.45;       // in den Rücken des Abwehrspielers, der herausgetreten ist
+      if (Math.abs(y - inY) < 2.6) sc -= 1.2;           // nicht auf den Füßen des Einläufers stehen
+      if (sc > bs) { bs = sc; best = y; }
+    }
+    T.pivY = best;
+  }
+  if (T.inId >= 0 && S.t >= T.inT) T.inId = -1;
+  if (T.swap && S.t >= T.swapT) T.swap = null;
+  const set = h && h.team === t && !h.gk && S.t >= T.brk && cdist(h.x, h.y, gx) < 14.5 && S.phase === 'play';
+  const P = T.play;
+  if (P) {
+    const a = S.players[P.a];
+    if (S.t - P.t0 > 2.8 || (!P.passed && (!h || h.id !== P.a || a.clamp > 0 || a.stun > 0))) { T.play = null; if (!P.passed) { T.swap = null; } }
+    else if (P.passed && S.t - P.tp > 0.5) T.play = null;
+    return;
+  }
+  if (!set) return;
+  const dG = cdist(h.x, h.y, gx), back = h.role >= 1 && h.role <= 3;
+  // Kreuzen auf Zuruf des Spielers: zieht der Mensch mit dem Ball quer auf einen Rückraumkollegen zu, läuft der hinter ihm vorbei
+  if (mine(h.id) && S.pro[t] < 0) {
+    if (!T.swap && back && dG > 9 && dG < 14.5 && Math.abs(h.vy) > 2.6) {
+      const dir = h.vy > 0 ? 1 : -1; let m = null, bd = 6;
+      for (const q of S.players) if (q.team === t && q.role >= 1 && q.role <= 3 && q.id !== h.id && !(q.out > 0)) { const dy = (q.y - h.y) * dir; if (dy > 0.8 && dy < bd) { bd = dy; m = q; } }
+      if (m) { T.swap = [h.id, m.id]; T.swapT = S.t + 3.2; T.play = { kind: 'cross', a: h.id, b: m.id, t0: S.t, passed: false, tp: 0, auto: false }; ev(S, 'play', { team: t, kind: 'cross' }); }
+    }
+  }
+  if (S.t < T.nextPlay || S.shotClock < 2.5 || S.shotClock > 19) return;
+  // Einläufer: der ballferne Außen läuft an den Kreis ein, die Abwehr muss zwei Kreisläufer decken
+  const weak = S.players[t * 7 + (b.y < GC ? 4 : 0)];
+  const canIn = T.inId < 0 && !(weak.out > 0) && !mine(weak.id) && h.id !== weak.id;
+  const canCross = T.want === 'cross' && !mine(h.id) && back && dG > 9.8 && dG < 14 && S.t - h.gotT > 0.12 && h.clamp <= 0 && !T.swap;
+  if (canCross) {
+    const cands = S.players.filter(q => q.team === t && q.role >= 1 && q.role <= 3 && q.id !== h.id && !(q.out > 0) && !mine(q.id) && Math.abs(q.y - h.y) < 7.5);
+    if (cands.length) {
+      const m = cands[Math.floor(Math.random() * cands.length)];
+      T.play = { kind: 'cross', a: h.id, b: m.id, t0: S.t, passed: false, tp: 0, auto: true, ya: h.y, yb: m.y };
+      T.swap = [h.id, m.id]; T.swapT = S.t + 4.2; T.nextPlay = S.t + rnd(4, 7); T.want = 'in'; ev(S, 'play', { team: t, kind: 'cross' });
+      return;
+    }
+  }
+  if (canIn && T.want === 'in' && (back || h.role === 5)) { T.inId = weak.id; T.inT = S.t + rnd(5, 6.5); T.nextPlay = S.t + rnd(4, 7); T.want = 'cross'; ev(S, 'play', { team: t, kind: 'in' }); }
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -122,7 +224,9 @@ function oppDist(S, p) {
   return m;
 }
 function laneClear(S, a, b, w) {
-  for (const o of S.players) if (o.team !== a.team && !o.gk && segDist(a.x, a.y, b.x, b.y, o.x, o.y) < w) return false;
+  // ein Gegner dicht am Passgeber zählt nur, wenn er in Passrichtung steht: der Ball fliegt von ihm weg
+  const ux = b.x - a.x, uy = b.y - a.y, d = hyp(ux, uy) || 1;
+  for (const o of S.players) if (o.team !== a.team && !o.gk && ((o.x - a.x) * ux + (o.y - a.y) * uy) / d > 0.45 && segDist(a.x, a.y, b.x, b.y, o.x, o.y) < w) return false;
   return true;
 }
 // Auswechslung: ein Bankspieler übernimmt den Platz eines Feldspielers (Name, Nummer, Stärke, Ausdauer), der andere geht auf die Bank.
@@ -190,9 +294,13 @@ function moveTo(p, tx, ty, spd, dt, acc) {
 function giveBall(S, p) {
   const b = S.ball, prev = S.poss;
   b.state = 'held'; b.holder = p.id; b.vx = b.vy = 0; b.lastTeam = p.team; b.shot = null;
-  p.protect = 0.45; p.gotT = S.t; p.think = rnd(0.18, 0.42); p.charge = 0; p.charging = false; p.drive = rnd(-2.2, 2.2);
+  p.protect = 0.45; p.gotT = S.t; p.think = rnd(0.18, 0.42); p.charge = 0; p.charging = false; p.drive = rnd(-2.2, 2.2); p.driveY = undefined;
   if (p.gk) p.hold = rnd(0.7, 1.1);
-  if (prev !== p.team) { S.poss = p.team; S.shotClock = 0; S.warned = false; }
+  if (prev !== p.team) {
+    S.poss = p.team; S.shotClock = 0; S.warned = false;
+    // Ballgewinn in der eigenen Hälfte: Tempogegenstoß
+    if (S.phase === 'play' && fwd(p.team) * (p.x - ownGX(p.team)) < 21) S.tac[p.team].brk = S.t + 5.5;
+  }
   const t = p.team, o = 1 - t;
   if (S.human[t] && S.pro[t] < 0) S.ctrl[t] = p.id;
   if (S.human[o] && S.pro[o] < 0) {
@@ -444,7 +552,7 @@ function restart(S, kind, team, x, y) {
     const g = S.players[gkId(team)];
     g.x = ownGX(team) + fwd(team) * 1.4; g.y = GC; g.vx = g.vy = 0;
     giveBall(S, g); g.hold = 1.0;
-    S.phase = 'dead'; S.phaseT = 0.7;
+    S.phase = 'dead'; S.phaseT = 0.7; S.tac[team].brk = S.t + 6;
   } else {
     const p = nearestField(S, team, x, y, -1);
     p.x = clamp(x, 0.6, L - 0.6); p.y = clamp(y, 0.35, W - 0.35); p.vx = p.vy = 0;
@@ -459,7 +567,7 @@ function goal(S, team) {
   S.score[team]++;
   let sc = sh && sh.team === team ? S.players[sh.shooter] : null;
   const minute = Math.min(60, Math.floor(((S.half - 1) + S.clock / S.halfLen) * 30) + 1);
-  if (sc) { S.scorers.push({ team, name: sc.name, num: sc.num, minute }); S.lastScorer = { team, name: sc.name, num: sc.num }; }
+  if (sc) { S.scorers.push({ team, name: sc.name, num: sc.num, minute }); S.lastScorer = { team, name: sc.name, num: sc.num, id: sc.id }; }
   else S.lastScorer = { team, name: 'Eigentor', num: '' };
   b.state = 'dead'; b.vx *= 0.25; b.vy *= 0.25; b.shot = null;
   S.phase = 'goal'; S.phaseT = 2.8; S.goalTeam = team;
@@ -592,6 +700,11 @@ function human(S, t, I, dt) {
 
 // ---------------------------------------------------------------- KI
 
+// Wie gut ist die Wurfposition an sich (Winkel und Entfernung, ohne Gegner)?
+function spotQ(x, y, gx) {
+  const dx = Math.abs(gx - x), dG = cdist(x, y, gx), ang = Math.abs(Math.atan2(GY1 - y, dx) - Math.atan2(GY0 - y, dx));
+  return clamp(ang / 0.42, 0, 1) * (dG > 8.5 ? clamp(1 - (dG - 8.5) * 0.16, 0.3, 1) : 1);
+}
 function shotQuality(S, p) {
   const gx = atkGX(p.team), dx = Math.abs(gx - p.x), dG = cdist(p.x, p.y, gx);
   const ang = Math.abs(Math.atan2(GY1 - p.y, dx) - Math.atan2(GY0 - p.y, dx));
@@ -604,6 +717,19 @@ function shotQuality(S, p) {
     if (along > 0.3 && along < 3.2 && perp < 0.9) q *= 0.62;
   }
   return q;
+}
+
+// Lücke für den Ballführer: der Weg zur Abwehrreihe, auf dem der nächste Abwehrspieler am weitesten weg ist
+const BIND = 1.9;
+function gapY(S, p) {
+  const t = p.team, gx = atkGX(t), f = fwd(t); let best = p.y, bs = -1e9;
+  for (const off of [-3, -1.5, 0, 1.5, 3]) {
+    const y = clamp(p.y + off, 2.2, 17.8), x = gx - f * (creaseDepth(y) + 2.2);
+    let m = 9; for (const o of S.players) if (o.team !== t && !o.gk && !(o.out > 0)) { const d = segDist(p.x, p.y, x, y, o.x, o.y); if (d < m) m = d; }
+    const sc = Math.min(m, 2.6) - Math.abs(off) * 0.12 - Math.abs(y - GC) * 0.05 + rnd(0, 0.3);
+    if (sc > bs) { bs = sc; best = y; p.gapFree = m; }
+  }
+  return best;
 }
 
 function cpuShoot(S, p) {
@@ -629,32 +755,56 @@ function aiCarrier(S, p, dt) {
     if (p.cool <= 0 && p.protect <= 0.25 && Math.random() < tp.dodge) { feint(S, p, 0, 0); return; }
     if (Math.random() < tp.dodge) p.think = 0;
   }
+  const T = S.tac[t], brk = S.t < T.brk, P = T.play;
+  if (P && P.kind === 'cross' && P.auto && P.a === p.id && !P.passed) {
+    // Kreuzen: quer auf den Mitspieler zuziehen, die Abwehr mitnehmen, und ablegen, sobald er hinter dem Rücken vorbei ist
+    const m = S.players[P.b], dir = P.yb > P.ya ? 1 : -1;
+    const ty = P.ya + dir * Math.min(4.2, Math.abs(P.yb - P.ya) * 0.75), tx = gx - f * 9.9;
+    moveTo(p, tx, ty, 5.0 * tp.spd * (p.bump > 0 ? 0.4 : 1), dt);
+    const dist = hyp(m.x - p.x, m.y - p.y);
+    if ((m.y - p.y) * dir < -0.5 && dist > 1.4 && dist < 7 && p.protect <= 0.3 && laneClear(S, p, m, 0.7)) {
+      P.passed = true; P.tp = S.t; doPass(S, p, m); m.burst = 0.9; m.crossT = S.t; return;
+    }
+    if (shotQuality(S, p) > tp.shotThr + 0.12 && dG < 10.2) { T.play = null; cpuShoot(S, p); }
+    return;
+  }
   const held = p.clamp > 0 && p.clampT > 0.25 + tp.think * 0.5;
   if (held && p.cool <= 0 && Math.random() < tp.dodge * dt * 6) { feint(S, p, 0, 0); return; }
   if (p.think <= 0 && p.protect <= 0.25) {
     p.think = tp.think * rnd(0.7, 1.3);
     const q = shotQuality(S, p) * (p.clamp > 0 ? 0.6 : 1), late = S.shotClock > 20;
-    const thr = tp.shotThr + Math.max(0, 9 - S.shotClock) * 0.07;
+    // Kreisläufer und Außen sind Spezialisten für ihre Würfe: sie nehmen sie früher
+    const thr = (brk ? tp.shotThr - 0.04 : tp.shotThr + Math.max(0, 6 - S.shotClock) * 0.05) - (dG < 7.9 ? (p.role === 5 || p.id === T.inId ? 0.16 : p.role === 0 || p.role === 4 ? 0.12 : 0) : 0);
     if (dG < 10.6 && (q > thr || (late && q > 0.25) || S.shotClock > 26)) { cpuShoot(S, p); return; }
     let best = null, bs = -1e9;
     for (const m of S.players) {
       if (m.team !== t || m.gk || m === p || m.out > 0) continue;
       const dist = hyp(m.x - p.x, m.y - p.y);
-      if (dist < 2.2 || dist > 17 || !laneClear(S, p, m, 1.05)) continue;
+      if (dist < 2.2 || dist > 17 || !laneClear(S, p, m, dG > 15 ? 1.3 : cdist(m.x, m.y, gx) < 7.9 ? PIVW : 1.05)) continue;
       const dm = cdist(m.x, m.y, gx), open = clamp(oppDist(S, m), 0, 3) / 3;
       let s;
-      if (dG > 15) s = (dG - dm) / 10 + open * 0.3 - 0.5;
-      else s = open * 0.5 + clamp((13 - dm) / 13, 0, 1) * 0.45 + rnd(0, 0.25) - (m.id === p.lastFrom ? 0.2 : 0) + (m.id === pro ? 0.14 : 0);
+      if (dG > 15) s = (dG - dm) / 10 + open * 0.3 - 0.5 - (open < 0.5 ? 0.3 : 0);
+      else s = open * 0.5 + spotQ(m.x, m.y, gx) * 0.45 + rnd(0, 0.25) - (m.id === p.lastFrom ? 0.2 : 0) + (m.id === pro ? 0.14 : 0) - Math.max(0, dist - 9) * 0.06;
       if (s > bs) { bs = s; best = m; }
     }
-    const own = held ? -1 : dG > 15 ? 0 : (clamp(press, 0, 3) / 3) * 0.5 + clamp((13 - dG) / 13, 0, 1) * 0.45 - (S.t - p.gotT > 2.0 ? 0.4 : 0);
-    if (best && bs > own + 0.1) { doPass(S, p, best); return; }
-    if (press < 1.7 && dG < 12 && p.cool <= 0 && Math.random() < 0.3) { feint(S, p, 0, 0); return; }
-    p.drive = rnd(-2.6, 2.6);
+    const since = S.t - p.gotT, bound = press < BIND || p.clamp > 0 || p.bump > 0;
+    const own = held ? -1 : dG > 15 ? 0 : (clamp(press, 0, 3) / 3) * 0.5 + clamp((13 - dG) / 13, 0, 1) * 0.45 - (since > 2.0 ? 0.4 : 0);
+    // Stoßen und Abspielen: wer den Ball bekommt, geht erst in die Lücke. Abgespielt wird, wenn ein Abwehrspieler gebunden ist,
+    // wenn ein Mitspieler klar besser steht oder wenn es zu lange dauert.
+    const need = dG > 15 ? (brk ? -0.15 : 0.1) : bound ? -0.05 : since > 1.2 ? 0.1 : 0.45;
+    // Eins gegen eins: steht der Abwehrspieler direkt davor, wird er auch mal mit einer Finte angegangen statt abzuspielen
+    const duel = press < 1.7 && dG < 12 && p.cool <= 0 && !held;
+    if (duel && Math.random() < FEINT) { feint(S, p, 0, 0); return; }
+    if (best && bs > own + need) { doPass(S, p, best); return; }
+    if (duel && Math.random() < 0.3) { feint(S, p, 0, 0); return; }
+    if (p.role === 0 || p.role === 4) p.driveY = p.role === 0 ? Math.max(p.y, 4.9) : Math.min(p.y, 15.1);   // der Außen zieht am Kreis entlang nach innen, bis der Winkel reicht
+    else { p.driveY = gapY(S, p); if (p.gapFree > 2.1 && dG < 13 && dG > 8) p.burst = Math.max(p.burst, 0.5); }
   }
-  const ty = clamp(p.y * 0.6 + GC * 0.4 + p.drive, 1.5, 18.5);
+  // nach dem Kreuzen geht der neue Ballführer gerade in die Lücke, die sein Partner aufgezogen hat
+  const straight = S.t - (p.crossT || -9) < 1.4;
+  const ty = straight ? clamp(p.y + (GC - p.y) * 0.15, 1.5, 18.5) : p.driveY !== undefined && dG < 15 ? p.driveY : clamp(p.y * 0.6 + GC * 0.4 + p.drive, 1.5, 18.5);
   const tx = gx - f * (creaseDepth(ty) + 0.75);
-  moveTo(p, tx, ty, 5.3 * tp.spd * (p.bump > 0 ? 0.4 : 1) * (p.clamp > 0 ? 0.45 : 1) * (p.burst > 0 ? 1.12 : 1), dt);
+  moveTo(p, tx, ty, (brk && dG > 11 ? 5.9 : 5.3) * tp.spd * (p.bump > 0 ? 0.4 : 1) * (p.clamp > 0 ? 0.45 : 1) * (p.burst > 0 ? 1.12 : 1), dt);
 }
 
 function aiField(S, p, dt) {
@@ -670,32 +820,42 @@ function aiField(S, p, dt) {
   if (S.poss === t) {
     const s = attackSlot(S, p);
     const far = hyp(s.x - p.x, s.y - p.y) > 6;
-    moveTo(p, s.x, s.y, (far ? 6.4 : 5.2) * tp.spd, dt);
+    moveTo(p, s.x, s.y, (s.run ? (S.t < S.tac[t].brk && (p.role === 0 || p.role === 4) ? 7.1 : 6.6) : far ? 6.4 : 5.2) * tp.spd, dt);
     return;
   }
-  // Abwehr: 6:0 an der Kreislinie, die Reihe verschiebt zur Ballseite. Nur der Spieler, in dessen Zone der Ballführer steht,
-  // tritt heraus, und auch er höchstens bis kurz vor die Neun-Meter-Linie. So bleibt die Formation geschlossen.
-  const s = defendSlot(S, p);
-  let tx = s.x, ty = s.y;
-  const c = holder && holder.team !== t && !holder.gk ? holder : null;
+  // Abwehr 6:0. Die Reihe verschiebt zur Ballseite. Der Spieler, in dessen Zone der Ballführer steht, tritt heraus (höchstens bis kurz vor die
+  // Neun-Meter-Linie), bei einem Pass schon während der Ball fliegt. Seine Nachbarn sichern die Lücke in seinem Rücken, wer am Kreis einen
+  // Angreifer in der Zone hat, deckt ihn ballseitig und übergibt ihn an den Nächsten, wenn er weiterwandert. Nach Ballverlust: Rückzug im Sprint,
+  // der Nächste am Ball bremst den Gegenstoß.
+  const s = defendSlot(S, p), o = 1 - t, gx = ownGX(t), f = fwd(t);
+  let tx = s.x, ty = s.y, spd = DSP;
+  const c = S.threat[t], live = !!c && holder === c, brk = S.t < S.tac[o].brk;
   if (c) {
-    const gx = ownGX(t), dGoal = cdist(c.x, c.y, gx), dist = hyp(c.x - p.x, c.y - p.y);
-    if ((S.presser[t] === p.id || S.presser2[t] === p.id) && dGoal < 11.5) {
-      const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = S.human[t] ? 1.4 : 1.05;
-      tx = c.x + dx / d * gap; ty = c.y + dy / d * gap;
-      const over = cdist(tx, ty, gx) - 8.6; if (over > 0) { tx += dx / d * over; ty += dy / d * over; }
-      if (S.phase === 'play' && dist < 1.45 && p.cool <= 0 && c.protect <= 0 && !c.shot && Math.random() < dt / tp.tackleEvery * (S.human[t] ? 0.45 : 1)) tryTackle(S, p, c);
+    const dGoal = cdist(c.x, c.y, gx), dist = hyp(c.x - p.x, c.y - p.y);
+    const mk = S.mark[t][p.id];
+    if ((S.presser[t] === p.id || S.presser2[t] === p.id) && (dGoal < 11.5 || brk)) {
+      const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = !live ? ANT : dGoal >= 11.5 ? 2.1 : S.human[t] && S.pro[t] < 0 ? HGAP : CGAP;
+      tx = c.x + dx / d * gap; ty = c.y + dy / d * gap; spd = 6.5;
+      if (dGoal < 11.5) { const over = cdist(tx, ty, gx) - 8.6; if (over > 0) { tx += dx / d * over; ty += dy / d * over; } }
+      if (live && S.phase === 'play' && dist < 1.45 && p.cool <= 0 && c.protect <= 0 && !c.shot && Math.random() < dt / tp.tackleEvery * (S.human[t] && S.pro[t] < 0 ? HTK : TKL)) tryTackle(S, p, c);
+    } else if (mk !== undefined && dGoal < 13) {
+      const a = S.players[mk], ux = b.x - a.x, uy = b.y - a.y, d = hyp(ux, uy) || 1;
+      ty = clamp(a.y + uy / d * 0.7, s.y - 1.9, s.y + 1.9);
+      const cd = creaseDepth(ty), dep = clamp(Math.abs(a.x + ux / d * 0.7 - gx), cd + 0.55, cd + 1.7);
+      tx = gx + f * dep;
     } else if (dGoal < 11.5) {
-      // die Nachbarn rücken etwas zum Ball ein und schließen die Lücke
-      ty += clamp(c.y - ty, -0.9, 0.9) * 0.6;
+      const pr = S.presser[t] >= 0 ? defendSlot(S, S.players[S.presser[t]]) : null;
+      if (pr && Math.abs(pr.y - s.y) < 3.3) ty += (pr.y - ty) * ABS;     // absichern: die Nachbarn schließen die Lücke hinter dem, der heraustritt
+      else ty += clamp(c.y - ty, -0.9, 0.9) * 0.6;
+      tx = gx + f * (creaseDepth(ty) + 0.9);
     }
-    if (c.shot && p.blockT <= 0 && dist < 3 && Math.random() < dt * tp.blockReact) {
+    if (live && c.shot && p.blockT <= 0 && dist < 3 && Math.random() < dt * tp.blockReact) {
       const ux = gx - c.x, uy = GC - c.y, d = hyp(ux, uy) || 1;
       const perp = Math.abs((p.x - c.x) * uy - (p.y - c.y) * ux) / d;
       if (perp < 1.1) p.blockT = 0.55;
     }
   }
-  moveTo(p, tx, ty, (hyp(tx - p.x, ty - p.y) > 6 ? 6.8 : 6.2) * tp.spd, dt);
+  moveTo(p, tx, ty, (hyp(tx - p.x, ty - p.y) > 6 ? 7.0 : spd) * tp.spd, dt);
 }
 
 function gkThrow(S, g) {
@@ -903,7 +1063,7 @@ export function step(S, dt, inputs) {
     for (const p of S.players) { p.vx *= 0.9; p.vy *= 0.9; p.shot = null; }
     physics(S, dt); ballUpdate(S, dt);
     if (S.phaseT <= 0) {
-      if (S.clock >= S.halfLen) endHalf(S); else kickoff(S, 1 - S.goalTeam);
+      if (S.clock >= S.halfLen) endHalf(S); else kickoff(S, 1 - S.goalTeam, true);
     }
     return;
   }
@@ -911,15 +1071,39 @@ export function step(S, dt, inputs) {
   const holder = b.state === 'held' ? S.players[b.holder] : null;
   S.presser = [-1, -1]; S.presser2 = [-1, -1]; S.chaser = [-1, -1];
   for (let t = 0; t < 2; t++) {
-    const c = S.human[t] ? S.ctrl[t] : -1;
-    if (holder && holder.team !== t && !holder.gk) {
-      const hc = c >= 0 ? S.players[c] : null;
-      if (!hc || hyp(hc.x - holder.x, hc.y - holder.y) > 3) { let n = null, bs = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && !(q.out > 0)) { const v = Math.abs(defendSlot(S, q).y - holder.y) + hyp(q.x - holder.x, q.y - holder.y) * 0.15; if (v < bs) { bs = v; n = q; } } if (n) S.presser[t] = n.id; }
+    const c = S.human[t] ? S.ctrl[t] : -1, T = S.tac[t], gx = ownGX(t);
+    T.by += (b.y - T.by) * Math.min(1, dt / LAG);
+    // Gefahr: der Ballführer des Gegners, oder der Spieler, zu dem gerade ein Pass unterwegs ist (die Abwehr geht dem Pass entgegen)
+    let thr = null;
+    if (holder && holder.team !== t && !holder.gk) thr = holder;
+    else if (b.state === 'pass' && b.t > 0.14 && S.players[b.from].team !== t && !S.players[b.target].gk) thr = S.players[b.target];
+    S.threat[t] = thr; S.mark[t] = {};
+    if (thr) {
+      const hc = c >= 0 ? S.players[c] : null, brk = S.t < S.tac[1 - t].brk && cdist(thr.x, thr.y, gx) >= 11.5;
+      if (!hc || hyp(hc.x - thr.x, hc.y - thr.y) > 3) {
+        let n = null, bs = 1e9;
+        for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && !(q.out > 0)) {
+          // im Gegenstoß bremst der Nächste, der noch zwischen Ball und Tor ist. Sonst ist es der Spieler der Zone, mit etwas Trägheit, damit zwei Nachbarn nicht dauernd wechseln.
+          const v = brk ? hyp(q.x - thr.x, q.y - thr.y) + (Math.abs(q.x - gx) > Math.abs(thr.x - gx) + 1 ? 12 : 0)
+            : Math.abs(defendSlot(S, q).y - thr.y) + hyp(q.x - thr.x, q.y - thr.y) * 0.15 - (q.id === T.press ? 0.45 : 0);
+          if (v < bs) { bs = v; n = q; }
+        }
+        if (n) { S.presser[t] = n.id; T.press = n.id; }
+      }
+      // Angreifer am Kreis ballseitig decken: zuständig ist, wessen Zone am nächsten liegt (so wird übergeben)
+      const used = {};
+      for (const a of S.players) {
+        if (a.team === t || a.gk || a.out > 0 || a === holder || cdist(a.x, a.y, gx) > 7.7 || Math.abs(a.y - GC) > 6.6) continue;
+        let n = null, bs = 2.2;
+        for (const q of S.players) if (q.team === t && !q.gk && !(q.out > 0) && q.id !== c && q.id !== S.presser[t] && !used[q.id]) { const v = Math.abs(defendSlot(S, q).y - a.y); if (v < bs) { bs = v; n = q; } }
+        if (n) { used[n.id] = 1; S.mark[t][n.id] = a.id; }
+      }
     }
     S.dbl[t] -= dt;
-    if (S.dbl[t] > 0 && holder && holder.team !== t && !holder.gk) { let n = null, bd = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && q.id !== S.presser[t] && !(q.out > 0)) { const d = hyp(q.x - holder.x, q.y - holder.y); if (d < bd) { bd = d; n = q; } } if (n) S.presser2[t] = n.id; }
+    if (S.dbl[t] > 0 && holder && holder.team !== t && !holder.gk) { let n = null, bd = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && q.id !== S.presser[t] && !(q.out > 0)) { const d = hyp(q.x - holder.x, q.y - holder.y); if (d < bd) { bd = d; n = q; } } if (n) { S.presser2[t] = n.id; delete S.mark[t][n.id]; } }
     if (b.state === 'loose') { const n = nearestField(S, t, b.x, b.y, c); if (n) S.chaser[t] = n.id; }
   }
+  if (S.phase === 'play') { tactics(S, 0, dt); tactics(S, 1, dt); }
   if (S.phase === 'dead') {
     S.phaseT -= dt;
     for (const p of S.players) {
