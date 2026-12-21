@@ -18,4 +18,6 @@ Trikots, Schuhe, Ball, Halle und alle Bewegungen sind selbst gebaut.
 
 Nationalteams: Namen, Rückennummern und Positionen aus den offiziellen Kaderlisten der EHF zur EM 2026 (je Team 35 gemeldete Spieler). Aufstellung und Bank im Spiel sind eine eigene Auswahl daraus, keine tatsächliche Nominierung. Deutschland: WM-Aufgebot 2027 laut Nominierung vom 14.12.2026, Nummern aus derselben EHF-Liste.
 
+Montpellier HB, Limoges Hand 87, TTH Holstebro und Skanderborg Håndbold: Kader mit Rückennummern aus den Kaderseiten des Spieltickers von ran.de zu den Playoff-Hinspielen der EHF European League 2026/27. Dort stehen nur die Gruppen Tor, Rückraum, Außen und Kreis; Seiten, Startsieben und Trikotfarben sind eine eigene Auswahl. Für die übrigen Vereine der französischen und dänischen Liga lag keine abrufbare Kaderliste der Saison 2026/27 mit Nummern vor, sie fehlen deshalb.
+
 Online-Duell: PeerJS 1.5.5 (peerjs.com, MIT-Lizenz, `lib/peerjs.min.js`, Lizenztext `lib/LIZENZ-PeerJS.txt`). Die Verbindung läuft direkt zwischen zwei Geräten (WebRTC), vermittelt über den freien PeerJS-Dienst. Es gibt keinen eigenen Server und kein Konto: Profil, Bilanz und Freunde liegen nur im Browser des jeweiligen Geräts.

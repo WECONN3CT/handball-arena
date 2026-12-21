@@ -1,12 +1,12 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=27';
-import { Arena, athleteReady } from './render.js?v=27';
-import { emblem } from './logo.js?v=27';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=27';
-import { createInput } from './input.js?v=27';
-import { audio } from './audio.js?v=27';
-import * as K from './career.js?v=27';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=27';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=28';
+import { Arena, athleteReady } from './render.js?v=28';
+import { emblem } from './logo.js?v=28';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=28';
+import { createInput } from './input.js?v=28';
+import { audio } from './audio.js?v=28';
+import * as K from './career.js?v=28';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=28';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
