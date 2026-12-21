@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=28';
-import { SIL, SIL_W } from './logo.js?v=28';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=29';
+import { SIL, SIL_W } from './logo.js?v=29';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=28')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=29')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -570,8 +570,8 @@ export const NAME = 'HARZ';
 
 // Abwehrbild der Kamera "Mein Team": Abstand hinter dem Ball, Höhe, Blickpunkt vor dem Ball, Bildwinkel, größte Tiefe hinter der Feldmitte.
 // CAMSHOT gilt, solange der Gegner wirft: die Kamera weicht ein Stück zurück, damit Tor und Torwart ins Bild kommen.
-export const CAMDEF = { back: 13.5, h: 7.5, ahead: -1.2, fov: 46, max: 26.6 };
-export const CAMSHOT = { back: 14.6, h: 8.1, ahead: -1.9, fov: 45, max: 28.2 };
+export const CAMDEF = { back: 11.8, h: 6.6, ahead: -0.8, fov: 46, max: 26.6 };
+export const CAMSHOT = { back: 13.4, h: 7.4, ahead: -1.7, fov: 45, max: 28.2 };
 
 export class Arena {
   constructor(canvas) {
@@ -1027,8 +1027,9 @@ export class Arena {
       const shooting = S.poss !== me && ((hs && hs.shot) || (b.state === 'shot' && b.shot && b.shot.team !== me) || (S.phase === 'goal' && S.goalTeam !== me));
       this.shotK += ((shooting ? 1 : 0) - this.shotK) * Math.min(1, dt * (shooting ? 6 : 1.6));
       const D = {}; for (const key in CAMDEF) D[key] = lerp(CAMDEF[key], CAMSHOT[key], this.shotK);
-      const back = lerp(12.5, D.back, e) + wide * 5, H = lerp(7.4, D.h, e), ahead = lerp(5.5, D.ahead, e);
-      this.cam.fov = (lerp(40, D.fov, e) + wide * 8) * zoom; this.cam.updateProjectionMatrix();
+      // im Angriff nah am Geschehen, in der Abwehr geht die Kamera zurück und höher
+      const back = lerp(8.7, D.back, e) + wide * 5, H = lerp(5.1, D.h, e), ahead = lerp(4.6, D.ahead, e);
+      this.cam.fov = (lerp(43, D.fov, e) + wide * 8) * zoom; this.cam.updateProjectionMatrix();
       // hinter dem eigenen Tor nicht beliebig tief in die Tribüne
       const px = f > 0 ? Math.max(this.camX - back, -D.max) : Math.min(this.camX + back, D.max);
       this.cam.position.set(px + sx, H + sy, this.camZ * lerp(0.55, 0.4, e));

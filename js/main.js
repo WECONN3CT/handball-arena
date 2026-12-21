@@ -1,12 +1,12 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=28';
-import { Arena, athleteReady } from './render.js?v=28';
-import { emblem } from './logo.js?v=28';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=28';
-import { createInput } from './input.js?v=28';
-import { audio } from './audio.js?v=28';
-import * as K from './career.js?v=28';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=28';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=29';
+import { Arena, athleteReady } from './render.js?v=29';
+import { emblem } from './logo.js?v=29';
+import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=29';
+import { createInput } from './input.js?v=29';
+import { audio } from './audio.js?v=29';
+import * as K from './career.js?v=29';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=29';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -64,7 +64,7 @@ function renderHub() {
   const a = byId(cfg.home), b = byId(cfg.away);
   $('#hub-c0').innerHTML = crest(a, 44); $('#hub-c1').innerHTML = crest(b, 44);
   $('#hub-mu').textContent = a.name + ' · ' + b.name;
-  $('#t-car-k').textContent = car ? car.name + ' · ' + byId(car.team).abbr + ' · Stärke ' + Math.floor(car.ovr) : 'Dein eigener Spieler · nahe Kamera';
+  $('#t-car-k').textContent = car ? car.name + ' · ' + byId(car.team).abbr + ' · Stärke ' + Math.floor(car.ovr) : 'Dein Spieler · vom Neuling zum Star';
 }
 
 function flagCss(c) {
@@ -400,7 +400,7 @@ function renderCareer(out) {
   add('Karriere: Spiele', t.games); add('Tore', t.goals); add('Ø Note', t.games ? (t.notes / t.games).toFixed(1) : '–');
   me.append(el('h4', '', 'Dein Spieler'), ov, bar, kv);
   if (car.history.length) { me.append(el('p', 'k', 'Laufbahn')); for (const h of car.history.slice(-4).reverse()) me.append(el('p', 'lastg', 'Saison ' + h.season + ' · ' + byId(h.team).abbr + ' · Platz ' + h.place + ' · ' + h.goals + ' Tore · Stärke ' + h.ovr)); }
-  const del = el('button', 'linkb', 'Karriere beenden'); let sure = false;
+  const del = el('button', 'linkb', 'Laufbahn beenden'); let sure = false;
   del.addEventListener('click', () => { audio.click(); if (!sure) { sure = true; del.textContent = 'Wirklich löschen? Noch einmal tippen'; del.style.color = 'var(--hot)'; return; } car = null; saveCar(); renderHub(); renderCarNew(); show('carnew'); });
   me.append(del);
   show('career');
@@ -694,6 +694,11 @@ function boot(data) {
     for (const el of [p1, p2]) padEls.push({ el, bb: el.querySelector('#btn-b'), fill: el.querySelector('#m-fill'), zone: el.querySelector('#m-zone'), base: el.querySelector('#stickbase') }); }
   if (!cfg.seat) cfg.seat = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'face' : 'side';
   layout(); window.addEventListener('resize', layout); window.addEventListener('orientationchange', () => setTimeout(layout, 250));
+  // Nach dem Tippen (Name, Code) kann die Seite auf dem Handy verschoben oder vergrößert stehen bleiben, dann liegen die Knöpfe neben dem Finger.
+  // Deshalb nach jedem Eingabefeld und bei jeder Änderung des sichtbaren Bereichs zurück an den Anfang und neu einpassen.
+  const settle = () => { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; layout(); };
+  document.addEventListener('focusout', e => { if (e.target && e.target.tagName === 'INPUT') { const vp = document.querySelector('meta[name=viewport]'), c = vp && vp.content; if (vp) { vp.content = c + ', minimum-scale=1'; setTimeout(() => { vp.content = c; }, 60); } for (const t of [0, 120, 400]) setTimeout(settle, t); } });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) settle(); });
   startAttract(); renderHub(); segs();
   $('#hub-em').innerHTML = emblem(); $('#intro-em').innerHTML = emblem();
   // Vorspann: erst wenn die Spielfiguren geladen sind (höchstens drei Sekunden warten). Wer weniger Bewegung eingestellt hat, landet direkt im Menü.

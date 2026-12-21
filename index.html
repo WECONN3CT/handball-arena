@@ -160,6 +160,8 @@ h1,h2,h3,p{margin:0}
 .offer{display:flex;align-items:center;gap:.5em;padding:.4em .55em;background:rgba(255,255,255,.06);border:1px solid var(--edge);font-weight:800;font-size:.85em;text-align:left} .offer svg{width:1.6em;height:1.6em;flex:none} .offer div{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1em} .offer em{font-style:normal;color:var(--mute);font-size:.85em;font-weight:600}
 .linkb{align-self:flex-start;font-size:.68em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:.4em 0;margin-top:auto}
 #pronote{position:absolute;left:calc(.9em + var(--sl));top:3.1em;font-weight:800;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;background:rgba(6,8,12,.62);border-left:.25em solid #39d98a;padding:.3em .7em;display:none} #app.playing.career #pronote{display:block} #pronote b{color:var(--sig);font-size:1.25em;margin:0 .15em}
+/* Eingabefelder nie kleiner als 16 px: darunter zoomt iOS beim Antippen in die Seite und kommt nicht mehr zurück */
+#app input{font-size:max(16px,1.45em) !important}
 #netwait{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(6,8,12,.85);border-left:.25em solid #5fd0ff;padding:.4em .9em;font-weight:800;font-size:.8em;letter-spacing:.08em;text-transform:uppercase;display:none;z-index:6} #netwait.on{display:block}
 .veil{background:rgba(6,8,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 
@@ -292,7 +294,7 @@ h1,h2,h3,p{margin:0}
         <button class="tile slim" id="t-app"><span class="k">Vollbild ohne Browserleiste</span><strong>Als App starten</strong></button>
       </div>
       <div class="col">
-        <button class="tile car" id="t-car"><span class="k" id="t-car-k">Dein eigener Spieler · nahe Kamera</span><strong>Karriere</strong></button>
+        <button class="tile car" id="t-car"><span class="k" id="t-car-k">Dein Spieler · vom Neuling zum Star</span><strong>Legende</strong></button>
         <button class="tile net" id="t-net"><span class="k">Gegen Freunde · per Link</span><strong>Online-Duell</strong></button>
         <button class="tile" id="t-cup"><span class="k">Acht Teams · K.-o.</span><strong>Pokal</strong></button>
       </div>
@@ -325,7 +327,7 @@ h1,h2,h3,p{margin:0}
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Tippen: zum Spieler am Ball wechseln. Halten: ein zweiter Abwehrspieler doppelt.</span>
       <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
-      <b>Karriere</b><span>Du steuerst nur deinen eigenen Spieler, die Kamera bleibt nah bei ihm. Deine Mitspieler spielen selbst. Ohne Ball im Angriff: Pass-Taste fordert den Ball, er kommt, sobald der Passweg frei ist.</span><span>In der Abwehr deckst du deinen Bereich. Pass-Taste halten ruft einen zweiten Mann zum Doppeln. Aus Toren, Vorlagen, Ballgewinnen und Fehlern entsteht deine Spielnote.</span>
+      <b>Legende</b><span>Du steuerst nur deinen eigenen Spieler, die Kamera bleibt nah bei ihm. Deine Mitspieler spielen selbst. Ohne Ball im Angriff: Pass-Taste fordert den Ball, er kommt, sobald der Passweg frei ist.</span><span>In der Abwehr deckst du deinen Bereich. Pass-Taste halten ruft einen zweiten Mann zum Doppeln. Aus Toren, Vorlagen, Ballgewinnen und Fehlern entsteht deine Spielnote.</span>
       <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
     </div>
     <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
@@ -368,7 +370,7 @@ h1,h2,h3,p{margin:0}
   </section>
 
   <section class="screen veil" id="carnew">
-    <header class="top ntop"><button class="go ghost" id="cn-back">Zurück</button><h2>Karriere starten</h2><span class="k">Ein Spieler · eine Laufbahn</span></header>
+    <header class="top ntop"><button class="go ghost" id="cn-back">Zurück</button><h2>Werde zur Legende</h2><span class="k">Ein Spieler · eine Laufbahn</span></header>
     <div class="ngrid cnew">
       <div class="npan">
         <h4>Dein Spieler</h4>
@@ -383,7 +385,7 @@ h1,h2,h3,p{margin:0}
         <p class="k">Du beginnst mit Stärke 74 bei einem Verein aus dem unteren Tabellendrittel. Gute Spiele machen dich stärker, am Saisonende kommen Angebote.</p>
       </div>
     </div>
-    <div class="row cbar"><button class="go" id="cn-go">Karriere starten</button></div>
+    <div class="row cbar"><button class="go" id="cn-go">Laufbahn starten</button></div>
   </section>
 
   <section class="screen veil" id="career">
@@ -427,6 +429,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=28"></script>
+<script type="module" src="js/main.js?v=29"></script>
 </body>
 </html>
