@@ -1,12 +1,13 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=29';
-import { Arena, athleteReady } from './render.js?v=29';
-import { emblem } from './logo.js?v=29';
-import { TEAMS, COUNTRIES, POS, pickKits, crest } from './teams.js?v=29';
-import { createInput } from './input.js?v=29';
-import { audio } from './audio.js?v=29';
-import * as K from './career.js?v=29';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=29';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=30';
+import { Arena, athleteReady } from './render.js?v=30';
+import { emblem } from './logo.js?v=30';
+import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=30';
+import { createInput } from './input.js?v=30';
+import { audio } from './audio.js?v=30';
+import * as K from './career.js?v=30';
+import * as WMX from './wm.js?v=30';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=30';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -22,7 +23,7 @@ const save = () => { try { localStorage.setItem('hba-cfg3', JSON.stringify(cfg))
 let arena, input, S = null, mode = 'attract', paused = false, kits = null, acc = 0, last = 0, seenHow = false;
 const view = { human: [false, false], me: 0, cam: 'team', held: false, zoom: 1 };
 let input2 = null; const padEls = [], hudLast = [{}, {}];
-// zu zweit an einem Gerät (nicht im Pokal)
+// zu zweit an einem Gerät (nicht bei der WM)
 const duo = () => view.human[0] && view.human[1] && !online;
 const mine = t => view.human[t];
 // Zeitlupe bei perfekten Würfen und Wiederholung eigener Tore
@@ -49,7 +50,7 @@ function layout() {
 
 // ---------------------------------------------------------------- Bildschirme
 
-const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'cup', 'subs', 'online', 'career', 'carnew'];
+const screens = ['hub', 'select', 'howto', 'settings', 'apphint', 'pause', 'report', 'subs', 'online', 'career', 'carnew', 'wm'];
 function show(id) { for (const s of screens) $('#' + s).classList.toggle('on', s === id); }
 let howBack = 'hub';
 
@@ -64,6 +65,7 @@ function renderHub() {
   const a = byId(cfg.home), b = byId(cfg.away);
   $('#hub-c0').innerHTML = crest(a, 44); $('#hub-c1').innerHTML = crest(b, 44);
   $('#hub-mu').textContent = a.name + ' · ' + b.name;
+  $('#t-wm-k').textContent = wm && !wm.done ? byId(wm.me).name + ' · ' + (wm.out ? 'ausgeschieden' : WMX.STAGE[wm.stage]) : '32 Nationen · echte Gruppen';
   $('#t-car-k').textContent = car ? car.name + ' · ' + byId(car.team).abbr + ' · Stärke ' + Math.floor(car.ovr) : 'Dein Spieler · vom Neuling zum Star';
 }
 
@@ -412,12 +414,63 @@ function carFinish() {
 }
 function proNote() { if (!proSt) return; const e = $('#pronote'); e.textContent = ''; e.append(document.createTextNode('Note'), el('b', '', K.note(proSt).toFixed(1)), document.createTextNode(proSt.goals + (proSt.goals === 1 ? ' Tor' : ' Tore'))); }
 
+// ---------------------------------------------------------------- Weltmeisterschaft: 32 Nationen, echte Gruppen, Vorrunde, Hauptrunde, K.-o.
+let wm = null;
+try { wm = JSON.parse(localStorage.getItem('harz-wm') || 'null'); } catch (e) {}
+if (wm && !WMX.valid(wm, TEAMS)) wm = null;
+const saveWM = () => { try { if (wm) localStorage.setItem('harz-wm', JSON.stringify(wm)); else localStorage.removeItem('harz-wm'); } catch (e) {} };
+const wmName = t => t.name + (t.anon ? ' °' : '');
+function wmLine(o) { const opp = byId(o.opp); return o.label + ': ' + byId(wm.me).abbr + ' ' + o.gf + ':' + o.ga + ' ' + opp.abbr + (o.shoot ? (o.won ? ' · Sieg im Siebenmeterwerfen' : ' · Niederlage im Siebenmeterwerfen') : ''); }
+function renderWM(out) {
+  const body = $('#w-body'); body.textContent = '';
+  if (!wm) {
+    $('#w-sub').textContent = 'Wähle deine Nation · 32 Teams in acht Gruppen';
+    const grid = el('div', 'wgrid');
+    for (const g of Object.keys(WM_GROUPS)) {
+      const box = el('div', 'wgrp'); box.append(el('h5', '', 'Gruppe ' + g));
+      for (const id of WM_GROUPS[g]) { const t = byId(id), b = el('button'), x = el('span'); x.innerHTML = crest(t, 20); b.append(x, el('b', '', wmName(t)), el('i', '', t.rating)); b.addEventListener('click', () => { audio.click(); wm = WMX.newWM(id, WM_GROUPS); saveWM(); renderHub(); renderWM(); }); box.append(b); }
+      grid.append(box);
+    }
+    body.append(grid); show('wm'); return;
+  }
+  const me = byId(wm.me), fx = WMX.fixture(wm), grid = el('div', 'ngrid'), nx = el('div', 'npan'), tb = el('div', 'npan'), info = el('div', 'npan');
+  $('#w-sub').textContent = me.name + ' · ' + (wm.done ? 'Turnier beendet' : wm.out ? 'ausgeschieden' : fx.label);
+  if (out) nx.append(el('p', 'k', (out.simulated ? 'Simuliert · ' : 'Gespielt · ') + wmLine(out)));
+  if (fx) {
+    const opp = byId(fx.opp), f = el('div', 'fix'), a = el('span'), b = el('span'); a.innerHTML = crest(me, 26); b.innerHTML = crest(opp, 26);
+    f.append(a, el('span', '', me.abbr), el('i', '', 'gegen'), el('span', '', opp.abbr), b);
+    nx.append(el('h4', '', 'Nächstes Spiel'), f, el('p', 'lastg', wmName(opp) + ' · Stärke ' + opp.rating + ' · ' + fx.label));
+    const row = el('div', 'row'), go = el('button', 'go', 'Anwurf'), sim = el('button', 'go ghost', 'Simulieren');
+    go.addEventListener('click', () => { audio.start(); audio.click(); ctx = { opp: fx.opp, diff: cfg.diff, wm: true }; cctx = null; startMatch(); });
+    sim.addEventListener('click', () => { audio.click(); const o = WMX.advance(wm, TEAMS, null, cfg.len); saveWM(); renderWM(o); });
+    row.append(go, sim); nx.append(row);
+  } else {
+    if (!wm.done) { WMX.finish(wm, TEAMS, cfg.len); saveWM(); }
+    nx.append(el('h4', '', wm.place || 'Turnier beendet'), el('p', 'lastg', 'Weltmeister: ' + byId(wm.champion).name), el('p', 'lastg', 'Zweiter ' + byId(wm.podium[1]).name + ' · Dritter ' + byId(wm.podium[2]).name));
+    const again = el('button', 'go', 'Neues Turnier'); again.addEventListener('click', () => { audio.click(); wm = null; saveWM(); renderHub(); renderWM(); }); nx.append(again);
+  }
+  // Tabelle der eigenen Gruppe
+  const T = WMX.table(wm, TEAMS), tab = el('table', 'tab'), tw = el('div', 'tw');
+  T.rows.forEach((r, i) => { const tr = el('tr', (r.id === wm.me ? 'me' : '') + (i === T.cut - 1 ? ' cut' : '')), d = r.gf - r.ga; for (const c of [i + 1, wmName(byId(r.id)), r.p, (d > 0 ? '+' : '') + d, r.pts]) tr.append(el('td', '', c)); tab.append(tr); });
+  tw.append(tab); tb.append(el('h4', '', T.title), tw, el('p', 'k', wm.ko ? 'Die ersten zwei kamen ins Viertelfinale' : wm.main ? 'Die ersten zwei erreichen das Viertelfinale' : 'Die ersten drei erreichen die Hauptrunde'));
+  // rechts: der eigene Weg und, sobald bekannt, die K.-o.-Runde
+  info.append(el('h4', '', 'Dein Turnier'));
+  if (!wm.log.length) info.append(el('p', 'lastg', 'Drei Spiele in der Vorrunde, drei in der Hauptrunde, dann Viertelfinale, Halbfinale und Finale.'));
+  for (const g of wm.log.slice().reverse()) { const p = el('p', 'lastg'); p.append(el('b', g.won ? 'w' : g.gf === g.ga && !g.shoot ? '' : 'l', g.won ? 'S ' : g.gf === g.ga && !g.shoot ? 'U ' : 'N '), document.createTextNode(wmLine(g))); info.append(p); }
+  if (wm.ko) { const st = wm.stage === 'qf' ? 'qf' : wm.stage === 'sf' ? 'sf' : 'fin', ms = wm.ko[st] || []; if (ms.length && !wm.done) { info.append(el('p', 'k', WMX.STAGE[st])); for (const x of ms) info.append(el('p', 'lastg', byId(x[0]).abbr + ' gegen ' + byId(x[1]).abbr + (x[2] && x[2] !== 'Finale' ? ' · Platz 3' : ''))); } }
+  const del = el('button', 'linkb', 'Turnier abbrechen'); let sure = false;
+  del.addEventListener('click', () => { audio.click(); if (!sure) { sure = true; del.textContent = 'Wirklich abbrechen? Noch einmal tippen'; del.style.color = 'var(--hot)'; return; } wm = null; saveWM(); renderHub(); renderWM(); });
+  if (!wm.done) info.append(del);
+  grid.append(nx, tb, info); body.append(grid); show('wm');
+}
+function wmFinish() { const out = WMX.advance(wm, TEAMS, [S.score[0], S.score[1]], cfg.len); saveWM(); ctx = null; startAttract(); renderHub(); renderWM(out); }
+
 function startMatch() {
   endIntro(true); endScene = null; arena.cine = null; tiredSaid = {};
   const N = online && online.up ? online : null, guest = !!N && N.role === 'guest';
   if (online && !N) netClose('');
   if (N || ctx) cctx = null;
-  const a = cctx ? K.teamWithMe(car, TEAMS) : byId(N ? N.home : ctx ? cup.me : cfg.home), b = byId(cctx ? cctx.opp : N ? N.away : ctx ? ctx.opp : cfg.away);
+  const a = cctx ? K.teamWithMe(car, TEAMS) : byId(N ? N.home : ctx ? wm.me : cfg.home), b = byId(cctx ? cctx.opp : N ? N.away : ctx ? ctx.opp : cfg.away);
   kits = pickKits(a, b);
   const two = cfg.two && !ctx && !N && !cctx, face = two && cfg.seat === 'face';
   S = createMatch({ teams: [a, b], human: N ? [true, true] : [true, two], diff: N ? 'mittel' : ctx ? ctx.diff : cfg.diff, halfLen: N ? N.len : cfg.len, pro: cctx ? [car.role, -1] : null });
@@ -457,45 +510,14 @@ function report(end) {
   { const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; if (end && top) $('#r-sco').textContent = 'Spieler des Spiels: ' + top[0].split('|')[1] + ' (' + top[1] + (top[1] === 1 ? ' Tor)' : ' Tore)') + '   ·   ' + $('#r-sco').textContent; }
   $('#r-sub').style.display = end || cctx ? 'none' : '';
   if (cctx && proSt) $('#r-sco').textContent = 'Du: Note ' + K.note(proSt, end ? Math.sign(S.score[0] - S.score[1]) : null).toFixed(1) + ' · ' + proSt.goals + (proSt.goals === 1 ? ' Tor' : ' Tore') + ' aus ' + proSt.shots + ' Würfen · ' + proSt.assists + (proSt.assists === 1 ? ' Vorlage' : ' Vorlagen') + ' · ' + proSt.steals + (proSt.steals === 1 ? ' Ballgewinn' : ' Ballgewinne') + '   ·   ' + $('#r-sco').textContent;
-  $('#r-go').textContent = end && cctx ? 'Weiter' : end ? (ctx ? (S.score[0] === S.score[1] ? 'Wiederholungsspiel' : 'Weiter im Pokal') : 'Revanche') : '2. Halbzeit';
-  $('#r-menu').textContent = online ? 'Verlassen' : ctx ? 'Zum Menü' : 'Teams wählen'; $('#r-menu').style.display = cctx ? 'none' : '';
+  $('#r-go').textContent = end && cctx ? 'Weiter' : end ? (ctx ? 'Weiter' : 'Revanche') : '2. Halbzeit';
+  $('#r-menu').textContent = online ? 'Verlassen' : ctx ? 'Zum Menü' : 'Teams wählen'; $('#r-menu').style.display = cctx || (ctx && end) ? 'none' : '';
   show('report');
 }
 
-// ---------------------------------------------------------------- Pokal: acht Teams, drei K.-o.-Runden, der Stand bleibt auf dem Gerät gespeichert
+// ---------------------------------------------------------------- Turnierspiel
 
-const ROUNDS = ['Viertelfinale', 'Halbfinale', 'Finale'], HARDER = { leicht: 'mittel', mittel: 'schwer', schwer: 'schwer' };
-let cup = null, ctx = null;   // ctx ist gesetzt, solange ein Pokalspiel läuft
-try { cup = JSON.parse(localStorage.getItem('harz-cup') || 'null'); } catch (e) {}
-const saveCup = () => { try { localStorage.setItem('harz-cup', JSON.stringify(cup)); } catch (e) {} };
-function newCup() {
-  // Vereine spielen den Pokal unter sich aus, Nationalteams ebenso
-  const nat = byId(cfg.home).country === 'nat';
-  const others = TEAMS.filter(t => t.id !== cfg.home && (t.country === 'nat') === nat).sort(() => Math.random() - 0.5).slice(0, 7).map(t => t.id);
-  cup = { me: cfg.home, alive: [cfg.home, ...others], round: 0, out: false, won: false, log: [] }; saveCup();
-}
-// Ergebnis des eigenen Spiels eintragen. Die anderen Paarungen werden nach Spielstärke ausgelost.
-function cupAdvance(win) {
-  cup.log.push(ROUNDS[cup.round] + ' ' + byId(cup.me).abbr + ' ' + S.score[0] + ':' + S.score[1] + ' ' + byId(cup.alive[1]).abbr);
-  if (!win) { cup.out = true; saveCup(); return; }
-  const next = [cup.me];
-  for (let i = 2; i < cup.alive.length; i += 2) { const a = byId(cup.alive[i]), b = byId(cup.alive[i + 1]); next.push(Math.random() < 1 / (1 + Math.pow(10, (b.ovr - a.ovr) / 12)) ? a.id : b.id); }
-  cup.alive = next; if (next.length === 1) cup.won = true; else cup.round++; saveCup();
-}
-function renderCup() {
-  if (!cup || !byId(cup.me) || cup.alive.some(id => !byId(id)) || cup.alive.some(id => (byId(id).country === 'nat') !== (byId(cup.me).country === 'nat'))) newCup();
-  const me = byId(cup.me), fin = cup.won || cup.out;
-  $('#c-round').textContent = cup.won ? 'Pokalsieger' : cup.out ? 'Ausgeschieden im ' + ROUNDS[cup.round] : ROUNDS[cup.round];
-  const box = $('#c-pairs'); box.textContent = '';
-  if (fin) { const row = el('div', 'pair mine'), x = el('span'); x.innerHTML = crest(me, 34); row.append(x, el('b', '', cup.won ? me.name + ' gewinnt den Pokal' : me.name + ' ist raus')); box.append(row); }
-  else for (let i = 0; i < cup.alive.length; i += 2) {
-    const a = byId(cup.alive[i]), b = byId(cup.alive[i + 1]), row = el('div', i === 0 ? 'pair mine' : 'pair'), x = el('span'), y = el('span');
-    x.innerHTML = crest(a, 24); y.innerHTML = crest(b, 24); row.append(x, el('b', '', a.name), el('i', '', 'gegen'), el('b', '', b.name), y); box.append(row);
-  }
-  $('#c-log').textContent = cup.log.join('   ·   ');
-  $('#c-go').textContent = fin ? 'Neuer Pokal' : 'Anwurf';
-  $('#c-new').style.display = fin ? 'none' : '';
-}
+let ctx = null;   // ctx ist gesetzt, solange ein WM-Spiel läuft
 
 // ---------------------------------------------------------------- Ereignisse aus der Simulation
 
@@ -719,7 +741,8 @@ function boot(data) {
   click('#t-how', () => { howBack = 'hub'; show('howto'); });
   click('#t-set', () => { segs(); show('settings'); });
   click('#t-app', () => show('apphint'));
-  click('#t-cup', () => { renderCup(); show('cup'); });
+  click('#t-cup', () => { renderWM(); });
+  click('#w-back', () => { renderHub(); show('hub'); });
   click('#t-car', () => { renderCareer(); });
   click('#ca-back', () => { renderHub(); show('hub'); }); click('#cn-back', () => { renderHub(); show('hub'); });
   $('#cn-num').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 2); });
@@ -735,12 +758,6 @@ function boot(data) {
   $('#n-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   for (const [id, d] of [['#n-tp', -1], ['#n-tn', 1]]) click(id, () => { if (online) return; const i = TEAMS.findIndex(t => t.id === cfg.home); cfg.home = TEAMS[(i + d + TEAMS.length) % TEAMS.length].id; if (cfg.away === cfg.home) cfg.away = TEAMS[(i + d * 2 + TEAMS.length * 2) % TEAMS.length].id; save(); renderOnline(); });
   click('#n-share', async () => { const url = joinUrl(), text = myName() + ' fordert dich zum Handball-Duell in HARZ heraus.'; try { if (navigator.share) { await navigator.share({ title: 'HARZ Handball', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Link kopiert', 1200); } catch (e) { toast('Link steht oben, bitte von Hand kopieren', 2200); } });
-  click('#c-back', () => { renderHub(); show('hub'); });
-  click('#c-new', () => { newCup(); renderCup(); });
-  click('#c-go', () => {
-    if (cup.won || cup.out) { newCup(); renderCup(); return; }
-    ctx = { opp: cup.alive[1], diff: cup.round === 0 ? cfg.diff : cup.round === 1 ? HARDER[cfg.diff] : 'schwer' }; startMatch();
-  });
   click('#app-ok', () => show('hub')); click('#app-full', () => { fullscreen(); show('hub'); });
   click('#set-ok', () => { save(); view.cam = cfg.cam; show('hub'); });
   click('#s-back', () => { save(); renderHub(); show('hub'); });
@@ -768,10 +785,10 @@ function boot(data) {
     if (online) { netGo(); return; }
     if (cctx && S.phase === 'end') { carFinish(); return; }
     if (S.phase === 'half') { nextHalf(S); paused = false; input.reset(); input2.reset(); input.state.enabled = input2.state.enabled = true; show(null); }
-    else if (ctx && S.score[0] !== S.score[1]) { cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderCup(); show('cup'); }
+    else if (ctx) wmFinish();
     else startMatch();
   });
-  click('#r-menu', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } if (ctx) { if (S.phase === 'end' && S.score[0] !== S.score[1]) cupAdvance(S.score[0] > S.score[1]); ctx = null; startAttract(); renderHub(); show('hub'); return; } startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
+  click('#r-menu', () => { if (online) { netClose('Du hast das Spiel verlassen.'); return; } if (ctx) { if (S.phase === 'end') { wmFinish(); return; } ctx = null; startAttract(); renderHub(); renderWM(); return; } startAttract(); sel.side = 0; sel.show = null; renderSelect(); show('select'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !(e.target && e.target.tagName === 'INPUT')) pause(); });
   try { window.claude?.hot?.snapshot?.(() => ({ cfg })); } catch (e) {}

@@ -6,6 +6,9 @@
 
 export const POS = ['LA', 'RL', 'RM', 'RR', 'RA', 'KM', 'TW'];
 
+// Weltmeisterschaft 2027 (13. bis 31. Januar, Deutschland): Vorrundengruppen laut Auslosung vom 10. Juni 2026
+export const WM_GROUPS = { A: ['ger', 'srb', 'tun', 'uru'], B: ['egy', 'ita', 'cpv', 'ksa'], C: ['cro', 'esp', 'chi', 'tur'], D: ['arg', 'fra', 'bra', 'kuw'],
+  E: ['swe', 'nor', 'gre', 'qat'], F: ['por', 'far', 'pol', 'alg'], G: ['den', 'slo', 'usa', 'ang'], H: ['isl', 'mkd', 'brn', 'jpn'] };
 export const COUNTRIES = [
   { id: 'de', name: 'Deutschland', flag: ['#111', '#d00', '#fc0'], dir: 'h', league: '1. Bundesliga' },
   { id: 'fr', name: 'Frankreich', flag: ['#0055a4', '#fff', '#ef4135'], dir: 'v', league: 'Starligue · Auswahl' },
@@ -14,7 +17,7 @@ export const COUNTRIES = [
   { id: 'hu', name: 'Ungarn', flag: ['#ce2939', '#fff', '#477050'], dir: 'h', league: 'NB I · Auswahl' },
   { id: 'pl', name: 'Polen', css: 'linear-gradient(to bottom,#fff 50%,#dc143c 50%)', flag: ['#fff', '#fff', '#dc143c'], dir: 'h', league: 'Superliga · Auswahl' },
   { id: 'pt', name: 'Portugal', css: 'linear-gradient(to right,#060 40%,#f00 40%)', flag: ['#006600', '#ff0000', '#ff0000'], dir: 'v', league: 'Andebol 1 · Auswahl' },
-  { id: 'nat', name: 'Nationalteams', flag: ['#1f3a93', '#fff', '#c8102e'], dir: 'v', league: 'Auswahl · EHF-Listen EM 2026' }
+  { id: 'nat', name: 'Nationalteams', flag: ['#1f3a93', '#fff', '#c8102e'], dir: 'v', league: 'Auswahl aus offiziellen Listen' }
 ];
 
 // Bekannte Spieler mit eigenem Schätzwert, alle anderen werden aus der Teamstärke abgeleitet
@@ -48,6 +51,9 @@ function parse(list, rating, bench) {
     return { num: +num, name, short: short || name.split(' ').slice(-1)[0], ovr: Math.max(62, Math.min(99, STARS[name] || base)) };
   });
 }
+// Platzhalter für Teams ohne belegten Kader: nur Position und Nummer
+const ANON_START = '2 Linksaußen|Nr. 2;3 Rückraum links|Nr. 3;4 Rückraum Mitte|Nr. 4;5 Rückraum rechts|Nr. 5;6 Rechtsaußen|Nr. 6;7 Kreisläufer|Nr. 7;1 Torwart|Nr. 1';
+const ANON_BENCH = '12 Torwart 2|Nr. 12;8 Außen|Nr. 8;9 Rückraum|Nr. 9;10 Rückraum 2|Nr. 10;11 Kreis|Nr. 11;13 Außen 2|Nr. 13;14 Rückraum 3|Nr. 14';
 const T = (id, country, name, abbr, rating, main, trim, num, start, bench) => {
   const light = main === '#f4f4f4';
   const t = { id, country, name, abbr, rating, kit: { main, trim, num }, alt: light ? { main: '#17181c', trim: '#f4f4f4', num: '#ffffff' } : { main: '#f4f4f4', trim: main, num: main },
@@ -77,6 +83,23 @@ export const TEAMS = [
   T('ned', 'nat', 'Niederlande', 'NED', 85, '#f36c21', '#ffffff', '#ffffff', '5 Rutger ten Velde|ten Velde;77 Danny Baijens;22 Luc Steins;31 Kay Smits;14 Bobby Schagen;15 Lars Kooij;30 Arjan Versteijnen|A. Versteijnen', '12 Matthias Dorgelo;41 Tommie Falke;6 Niko Blaauw;3 Ivar Stavast;20 Niels Versteijnen|N. Versteijnen;27 Alec Smit;21 Martijn Kleijkers;34 Tom Jansen;40 Robin Nagtegaal;17 Kaj Geenen;33 Thomas Houtepen;28 Tim Claessens'),
   T('aut', 'nat', 'Österreich', 'AUT', 83, '#ed2939', '#ffffff', '#ffffff', '20 Sebastian Frimmel;53 Mykola Bilyk;72 Lukas Hutecek;7 Janko Bozovic;57 Jakob Nigg;55 Tobias Wagner;98 Constantin Möstl', '16 Florian Kaiper;45 Eric Damböck;23 Nemanja Belos;66 Elias Kofler;30 Boris Zivkovic;19 Nils Moser;26 Lukas Herburger;6 Markus Mahr;97 Michael Miskovez;44 Nicolas Paulnsteiner;18 Emanuel Petrusic'),
   T('sui', 'nat', 'Schweiz', 'SUI', 83, '#da291c', '#ffffff', '#ffffff', '29 Samuel Zehnder|S. Zehnder;4 Lenny Rubin;11 Felix Aellen;18 Dimitrij Küttel;21 Gino Steenaerts;3 Lucas Meister;16 Nikola Portner', '12 Leonard Grazioli;35 Noam Leopold;8 Manuel Zehnder|M. Zehnder;28 Luca Sigrist;13 Michael Kusio;6 Gian Attenhofer;23 Lukas Laube;20 Luka Maros;17 Samuel Röthlisberger;44 Mehdi Ben Romdhane|Ben Romdhane;22 Jonas Schelker;30 Joel Willecke'),
+  T('srb', 'nat', 'Serbien', 'SRB', 86, '#c6363c', '#0c4076', '#ffffff', '19 Nemanja Ilic|N. Ilic;5 Miloš Kos;24 Lazar Kukic;30 Jovica Nikolic;45 Darko Djukic;93 Mijajlo Marsenić;96 Dejan Milosavljev', '1 Vladimir Cupara;21 Vanja Ilic|V. Ilic;13 Uros Borzas;14 Marko Milosavljevic;51 Nikola Crnoglavac;15 Uros Kojadinovic;46 Dragan Pechmalbec;3 Vukasin Vorkapic;25 Mladen Sotic;11 Ilija Abutovic;40 Stefan Dodić;33 Luka Rogan'),
+  T('ita', 'nat', 'Italien', 'ITA', 80, '#0066b2', '#ffffff', '#ffffff', "5 Gianluca Dapiran;6 Davide Bulzamini;10 Marco Mengon|M. Mengon;19 Thomas Bortoli;11 Nicolo D'Antino;18 Oliver Martini;1 Domenico Ebner", "12 Mate Volarevic;14 Stefano Arcieri;15 Simone Mengon|S. Mengon;8 Giacomo Savini;20 Davide Pugliese;2 Leo Prantner;42 Alessio Moretti;24 Mikael Helmersson;29 Jeremi Pirani;4 Tommaso De Angelis|De Angelis;23 Christian Manojlovic;7 Filippo Angiolini"),
+  T('far', 'nat', 'Färöer', 'FAR', 84, '#f4f4f4', '#0065bd', '#141414', '9 Rói Hansen;78 Óli Mittun|Ó. Mittun;71 Elias Ellefsen á Skipagøtu|á Skipagøtu;45 Peter Krogh;17 Hákun av Teigum|av Teigum;79 Teis Rasmussen;1 Pauli Jacobsen', '12 Tórður Guttesen;6 Leivur Mortensen;30 Tróndur Mikkelsen;15 Jónas Djurhuus;10 Kjartan Johansen;7 Allan Norðberg;2 Helgi Hoydal;25 Vilhelm Poulsen;3 Sjúrður Olsen;8 Pætur Mikkjalsson;61 Pauli Mittún|P. Mittún;18 Rógvi Christiansen'),
+  T('pol', 'nat', 'Polen', 'POL', 84, '#f4f4f4', '#dc143c', '#141414', '19 Jan Czuwara;48 Tomasz Gebala|T. Gebala;5 Michał Olejniczak;17 Andrzej Widomski;23 Arkadiusz Moryto;28 Maciej Gębala|M. Gębala;50 Jakub Skrzyniarz', '75 Marcel Jastrzebski;44 Mikolaj Czaplinski;2 Damian Przytula;4 Piotr Jędraszczyk;3 Michal Daszek;7 Patryk Walczak;12 Ariel Pietrasik;35 Pawel Paterek;36 Dawid Dawydzik;33 Jakub Szyszko;26 Marek Marciniak;25 Piotr Jarosiewicz'),
+  T('mkd', 'nat', 'Nordmazedonien', 'MKD', 80, '#d20000', '#ffe600', '#ffe600', '32 Goce Ojleski;38 Ivan Djonov;18 Filip Kuzmanovski;77 Martin Serafimov;19 Nenad Kosteski|Nenad Kosteski;33 Zharko Peshevski;1 Nikola Mitrevski', '12 Martin Tomovski;6 Mihajlo Mladenovikj;10 Marko Mitev;34 Tomislav Jagurinovski;26 Nikola Kosteski|Nikola Kosteski;17 Nikola Markoski;9 Igor Gjorgiev;4 Martin Velkovski;42 Marko Stojkovikj;24 Mario Tankoski'),
+  // Ägypten, Tunesien, Algerien, Argentinien: Kader mit Nummern aus den Mannschaftsseiten der Sportschau (dort hinterlegter Turnierkader, Stand der Abfrage Dezember 2026,
+  // nicht die Nominierung zur WM 2027). Dort stehen nur die Gruppen Tor, Rückraum, Außen, Kreis: Seiten und Startsieben sind eine eigene Auswahl.
+  T('egy', 'nat', 'Ägypten', 'EGY', 89, '#ce1126', '#ffffff', '#ffffff', '79 Ahmed Nafea;39 Yehia Elderaa|Y. Elderaa;15 Ahmed Hesham;5 Yahia Omar;98 Omar Castillo;24 Ibrahim El Masry|El Masry;92 Mohamed Aly', '1 Abdelrahman Homayed;90 Ali Zeinelabedin;45 Seif Elderaa|S. Elderaa;17 Ahmed Khairy;48 Mohab Abdelhak;2 Nabil Sheref;19 Mohamed Emad;74 Yasser Abdelwahed'),
+  T('tun', 'nat', 'Tunesien', 'TUN', 81, '#f4f4f4', '#e70013', '#141414', '29 Tarak Jallouz;17 Oussama Hosny;10 Bilel Abdelli;96 Anouar Ben Abdallah|Ben Abdallah;55 Ghassen Toumi;98 Islem Jbeli;61 Yassine Belkaied', '93 Fradj Ben Takaya|Ben Takaya;22 Youssef Maaraf;31 Mohamed Frad;23 Oussama Rmiki;97 Achraf Margheli;39 Rayen Zariat;28 Hazem Bacha;6 Ghazi Ben Ghali|Ben Ghali;72 Mohamed Ben Hammouda|Ben Hammouda'),
+  T('alg', 'nat', 'Algerien', 'ALG', 79, '#006233', '#ffffff', '#ffffff', '74 Karim Balti;87 Ayoub Abdi;44 Mustafa Hadj Sadok|Hadj Sadok;6 Messaoud Berkous;33 Mounir Chehri;77 Islam Kaabeche;22 Khalifa Ghedbane', '16 Yahia Zemouchi;2 Zoheïr Naïm;14 Nori Benhalima;89 Abderrahim Amokrane;36 Mohamed Hacene-Djaballah;7 Hichem Daoud;15 Redouane Saker;94 Bastien Khermouche;17 Zine Boughaba'),
+  T('arg', 'nat', 'Argentinien', 'ARG', 82, '#74acdf', '#ffffff', '#ffffff', '20 Ramiro Martínez|R. Martínez;4 Nicolás Bono;8 Pablo Simonet|P. Simonet;19 Pedro Martínez Camí|P. Martínez;22 Facundo Cangiani;11 Lucas Moscariello;40 Leonel Maciel', '16 Juan Villarreal;14 Andrés Moyano;21 Lucas Aizen;27 Pablo Minguez;24 Agustín Vega;10 Ramiro Benacedo;15 Lautaro Robledo;6 Diego Simonet|D. Simonet;18 Guillermo Fischer'),
+  // Übrige WM-Teilnehmer: für sie liegt noch kein belegter Kader vor. Es werden keine Namen erfunden: die Spieler tragen nur Position und Nummer.
+  ...[['uru', 'Uruguay', 'URU', 72, '#5aaae7', '#ffffff', '#ffffff'], ['cpv', 'Kap Verde', 'CPV', 79, '#003893', '#ffffff', '#ffffff'], ['ksa', 'Saudi-Arabien', 'KSA', 73, '#006c35', '#ffffff', '#ffffff'],
+    ['chi', 'Chile', 'CHI', 77, '#d52b1e', '#ffffff', '#ffffff'], ['tur', 'Türkei', 'TUR', 76, '#e30a17', '#ffffff', '#ffffff'], ['bra', 'Brasilien', 'BRA', 84, '#ffdf00', '#009c3b', '#009c3b'],
+    ['kuw', 'Kuwait', 'KUW', 74, '#0055a4', '#ffffff', '#ffffff'], ['gre', 'Griechenland', 'GRE', 79, '#0d5eaf', '#ffffff', '#ffffff'], ['qat', 'Katar', 'QAT', 80, '#8a1538', '#ffffff', '#ffffff'],
+    ['usa', 'USA', 'USA', 74, '#0a3161', '#b31942', '#ffffff'], ['ang', 'Angola', 'ANG', 75, '#cc092f', '#141414', '#ffffff'], ['brn', 'Bahrain', 'BRN', 79, '#ce1126', '#ffffff', '#ffffff'],
+    ['jpn', 'Japan', 'JPN', 78, '#f4f4f4', '#bc002d', '#141414']].map(a => { const t = T(a[0], 'nat', a[1], a[2], a[3], a[4], a[5], a[6], ANON_START, ANON_BENCH); t.anon = true; return t; }),
   T('scm', 'de', 'SC Magdeburg', 'SCM', 92, '#14a04f', '#d5202a', '#ffffff', '22 Lukas Mertens;7 Felix Claar;10 Gisli Kristjánsson;14 Ómar Ingi Magnússon;11 Daniel Pettersson;23 Magnus Saugstrup Jensen|Saugstrup;1 Dominik Kuzmanović', '12 Matej Mandić;19 Elvar Örn Jónsson;21 Albin Lagergren;20 Philipp Weber;15 Antonio Serradilla;6 Matthias Musche;54 Oscar Bergendahl'),
   T('fbe', 'de', 'Füchse Berlin', 'FBE', 90, '#0c5c3a', '#ffffff', '#ffffff', '20 Tim Freihöfer;25 Matthes Langhoff;15 Tobias Grøndahl;19 Mathias Gidsel;34 Hákun av Teigum|av Teigum;93 Mijajlo Marsenić;1 Lasse Ludwig', '12 Andreas Palicka;17 Nils Lichtlein;3 Fabian Wiede;9 Frederik Simak;14 Aitor Arino;6 Leo Prantner;5 Max Darj'),
   T('sgf', 'de', 'SG Flensburg-Handewitt', 'SGF', 89, '#12327a', '#e02a2a', '#ffffff', '31 Emil Jakobsen;2 Simon Pytlick;64 Lasse Møller;5 Niclas Kirkeløkke;63 Domen Novak;43 Blaž Blagotinšek;1 Benjamin Burić', '30 Simon Möller;17 Marko Grgic;44 Aymeric Minne;23 Kent Robin Tønnesen;27 Aksel Horgen;14 Emil Siersbaek Bergholt|Bergholt;41 Arnar Freyr Arnarsson'),

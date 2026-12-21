@@ -141,7 +141,14 @@ h1,h2,h3,p{margin:0}
 .fr button{font-size:.68em;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:.45em .7em;background:rgba(255,255,255,.12);color:var(--text)} .fr button.x{background:none;color:var(--mute);padding:.45em .3em}
 #n-friends>p{font-size:.78em;color:var(--mute);margin:0;line-height:1.4}
 #online .ntop h2,#carnew .ntop h2,#career .ntop h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.7em;text-transform:uppercase;margin:0}
-#carnew,#career{padding-top:.7em;padding-bottom:.6em;gap:.6em}
+#carnew,#career,#wm{padding-top:.7em;padding-bottom:.6em;gap:.5em}
+#wm .ntop h2{font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;margin:0;white-space:nowrap} #wm .ntop{padding-right:1em} #wm .ntop .k{flex:1;text-align:right} #wm .fine{padding:0 1em}
+#w-body{flex:1;min-height:0;display:flex} #w-body .ngrid{flex:1} #wm .npan{gap:.4em} #wm .npan:nth-child(1){border-left-color:#ffd23a;align-items:stretch} #wm .npan:nth-child(2){align-items:stretch;overflow:hidden} #wm .go{align-self:flex-start;max-width:100%} #wm .npan>.go{font-size:1.05em} #wm .row{justify-content:flex-start;gap:.4em}
+.wgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:.4em;padding:0 1em}
+.wgrp{background:var(--panel);border:1px solid var(--edge);border-left:.25em solid rgba(255,255,255,.28);padding:.3em .45em;display:flex;flex-direction:column;gap:.1em;min-height:0}
+.wgrp h5{margin:0;font-family:var(--disp);font-weight:900;font-size:.78em;letter-spacing:.1em;text-transform:uppercase;color:var(--sig)}
+.wgrp button{flex:1;min-height:0;display:flex;align-items:center;gap:.45em;text-align:left;font-weight:800;font-size:.82em;padding:0 .25em;color:var(--text)} .wgrp button:active{background:rgba(255,255,255,.12)} .wgrp button svg{width:1.45em;height:1.45em;flex:none} .wgrp button i{font-style:normal;color:var(--mute);font-weight:600;font-size:.85em;margin-left:auto}
+.tab tr.cut td{border-bottom:2px solid var(--sig)}
 #carnew input{font:inherit;font-size:1.45em;font-weight:800;color:var(--text);background:rgba(255,255,255,.1);border:1px solid var(--edge);padding:.25em .5em;width:11em;min-width:0;border-radius:0;-webkit-user-select:text;user-select:text;outline:none} #carnew #cn-num{width:3em;text-align:center} #carnew input:focus{border-color:var(--sig)}
 .ngrid.cnew{grid-template-columns:1fr 1.5fr} .nf.col{flex-direction:column;align-items:flex-start}
 .segp{display:flex;background:rgba(255,255,255,.08);font-size:1.45em} .segp button{padding:.4em .7em;font-weight:800;color:var(--text);letter-spacing:.04em} .segp button.on{background:var(--text);color:#111}
@@ -177,7 +184,7 @@ h1,h2,h3,p{margin:0}
 .tile{display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;background:var(--panel);border:1px solid var(--edge);border-left:.28em solid rgba(255,255,255,.28);padding:.6em .8em;min-height:4.2em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);position:relative;overflow:hidden}
 .tile strong{font-family:var(--disp);font-weight:900;font-size:1.35em;text-transform:uppercase;line-height:1}
 .tile:active{background:rgba(40,46,60,.9)} .tile.off{opacity:.55}
-.tile.net{border-left-color:#5fd0ff} .tile.car{border-left-color:#39d98a} .tile.slim{min-height:0;padding:.4em .8em} .tile.slim strong{font-size:1em} .tiles .col .tile{min-height:3.5em}
+.tile.net{border-left-color:#5fd0ff} .tile.wmt{border-left-color:#ffd23a} .tile.car{border-left-color:#39d98a} .tile.slim{min-height:0;padding:.4em .8em} .tile.slim strong{font-size:1em} .tiles .col .tile{min-height:3.5em}
 .tile.main{border-left-color:var(--sig);min-height:9.6em;padding:.8em 1em}
 .tile.main::after{content:"";position:absolute;right:-2em;top:-2em;width:9em;height:16em;background:linear-gradient(120deg,transparent 40%,rgba(255,210,58,.16));transform:skewX(-14deg)}
 .mu{display:flex;align-items:center;gap:.7em;margin:.1em 0 .3em} .mu i{font-family:var(--disp);font-weight:900;font-style:italic;color:var(--mute);font-size:1.2em}
@@ -285,7 +292,7 @@ h1,h2,h3,p{margin:0}
   </div>
 
   <section class="screen on" id="hub">
-    <header class="top"><span class="em" id="hub-em"></span><div class="mark"><b>HARZ</b><small>Handball</small></div><span class="k">Saison 2026/27 · 30 Vereine · 7 Länder · 14 Nationalteams</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
+    <header class="top"><span class="em" id="hub-em"></span><div class="mark"><b>HARZ</b><small>Handball</small></div><span class="k">Saison 2026/27 · 30 Vereine · 7 Länder · 36 Nationalteams</span><claude-share style="--claude-color:#f3f5f8;--claude-background:rgba(255,255,255,.1);--claude-radius:0"></claude-share></header>
     <div class="tiles">
       <button class="tile main" id="t-play"><span class="k">Schnelles Spiel</span><span class="mu"><span id="hub-c0"></span><i>VS</i><span id="hub-c1"></span></span><strong id="hub-mu"></strong><em>Teams wählen</em></button>
       <div class="col">
@@ -296,10 +303,10 @@ h1,h2,h3,p{margin:0}
       <div class="col">
         <button class="tile car" id="t-car"><span class="k" id="t-car-k">Dein Spieler · vom Neuling zum Star</span><strong>Legende</strong></button>
         <button class="tile net" id="t-net"><span class="k">Gegen Freunde · per Link</span><strong>Online-Duell</strong></button>
-        <button class="tile" id="t-cup"><span class="k">Acht Teams · K.-o.</span><strong>Pokal</strong></button>
+        <button class="tile wmt" id="t-cup"><span class="k" id="t-wm-k">32 Nationen · echte Gruppen</span><strong>WM 2027</strong></button>
       </div>
     </div>
-    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Nationalteams: eigene Auswahl aus den EHF-Kaderlisten zur EM 2026, keine tatsächliche Nominierung. 3D-Figur und Laufbewegungen: Quaternius (CC0). Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen, das Aussehen der Figuren ist frei erfunden.</p>
+    <p class="fine">Inoffizielles Fanprojekt ohne Verbindung zu Ligen oder Vereinen. Kader nach öffentlichen Kaderlisten, Stand Dezember 2026. Nationalteams: eigene Auswahl aus früheren Kaderlisten (EHF zur EM 2026, Sportschau), keine tatsächliche Nominierung, 13 Teams noch ohne Namen. Kein offizielles Produkt eines Verbands. 3D-Figur und Laufbewegungen: Quaternius (CC0). Wappen sind eigene Monogramme, Spielwerte eigene Schätzungen, das Aussehen der Figuren ist frei erfunden.</p>
   </section>
 
   <section class="screen veil" id="select">
@@ -397,12 +404,10 @@ h1,h2,h3,p{margin:0}
     </div>
   </section>
 
-  <section class="screen veil center" id="cup">
-    <p class="k" style="color:var(--sig)">Pokal · acht Teams · K.-o.</p>
-    <h2 id="c-round">Viertelfinale</h2>
-    <div id="c-pairs"></div>
-    <p class="fine" id="c-log" style="max-width:46em"></p>
-    <div class="row"><button class="go" id="c-go">Anwurf</button><button class="go ghost" id="c-new">Neu auslosen</button><button class="go ghost" id="c-back">Zurück</button></div>
+  <section class="screen veil" id="wm">
+    <header class="top ntop"><button class="go ghost" id="w-back">Zurück</button><h2>Weltmeisterschaft 2027</h2><span class="k" id="w-sub"></span></header>
+    <div id="w-body"></div>
+    <p class="fine" id="w-fine">Eigenes Turnier nach dem Modus der Handball-WM 2027 (13. bis 31. Januar, Deutschland), kein offizielles Produkt. Teams mit ° haben noch keinen belegten Kader: ihre Spieler tragen nur Position und Nummer.</p>
   </section>
 
   <section class="screen veil center" id="apphint">
@@ -429,6 +434,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=29"></script>
+<script type="module" src="js/main.js?v=30"></script>
 </body>
 </html>
