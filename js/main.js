@@ -1,13 +1,13 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=31';
-import { Arena, athleteReady } from './render.js?v=31';
-import { emblem } from './logo.js?v=31';
-import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=31';
-import { createInput } from './input.js?v=31';
-import { audio } from './audio.js?v=31';
-import * as K from './career.js?v=31';
-import * as WMX from './wm.js?v=31';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=31';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=32';
+import { Arena, athleteReady } from './render.js?v=32';
+import { emblem } from './logo.js?v=32';
+import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=32';
+import { createInput } from './input.js?v=32';
+import { audio } from './audio.js?v=32';
+import * as K from './career.js?v=32';
+import * as WMX from './wm.js?v=32';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=32';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -549,9 +549,9 @@ function onEvent(e) {
     case 'whistle': audio.whistle(e.soft); break;
     case 'kickoff': toast((e.quick ? 'Schnelle Mitte ' : 'Anwurf ') + S.teams[e.team].abbr); break;
     case 'play': if (mine(e.team)) toast(e.kind === 'cross' ? 'Kreuzen!' : 'Außen läuft ein', 900); break;
-    case 'pass': audio.pass(); if (e.run && mine(e.team)) toast('In den Lauf!', 700); break;
+    case 'pass': audio.pass(); if (e.left >= 0 && mine(e.team)) toast(e.left > 0 ? 'Zeitspiel: noch ' + e.left + (e.left === 1 ? ' Pass' : ' Pässe') : 'Zeitspiel: jetzt werfen!', 900); else if (e.run && mine(e.team)) toast('In den Lauf!', 700); break;
     case 'double': if (mine(e.team)) toast('Doppeln!', 700); break;
-    case 'foul': audio.whistle(); break;
+    case 'foul': audio.whistle(); if (e.free) toast('Foul! Freiwurf ' + S.teams[1 - e.team].abbr, 1300); break;
     case 'sub': arena.refig(S, e.id); if (mode === 'match' && !e.quiet) toast('Wechsel ' + S.teams[e.team].abbr + ': ' + e.inName + ' für ' + e.outName, 1300); break;
     case 'seven': toast('Foul! Siebenmeter ' + S.teams[e.team].abbr, 1800); break;
     case 'penalty': setTimeout(() => toast((duo() ? 'Zeitstrafe ' + S.teams[e.team].abbr + ': 2 Minuten für ' : e.team === view.me ? 'Zeitstrafe: 2 Minuten für ' : 'Überzahl: 2 Minuten für ') + e.name, 2200), 1900); break;
@@ -562,13 +562,22 @@ function onEvent(e) {
     case 'lunge': audio.feint(); break;
     case 'bump': audio.catch(); if (mine(e.team)) toast('Gestoppt!', 700); break;
     case 'fooled': toast(mine(e.team) ? (e.kind === 'over' ? 'Überzieher!' : 'Ausgetanzt!') : 'Ausgespielt', 800); break;
-    case 'clamp': if (mine(e.team) && performance.now() - clampAt > 4000) { clampAt = performance.now(); audio.catch(); toast('Zugemacht!', 700); } break;
+    case 'clamp': {
+      const hb = S.ball.state === 'held' ? S.players[S.ball.holder] : null;
+      if (mine(e.team) && performance.now() - clampAt > 3000) { clampAt = performance.now(); audio.catch(); toast('Zugemacht! Halten bis zum Pfiff', 900); }
+      else if (hb && mine(hb.team) && S.ctrl[hb.team] === hb.id && !duo()) { audio.catch(); toast('Im Griff! Abspielen oder Finte', 1000); }
+      break; }
+    case 'fest': audio.whistle(); toast(duo() ? 'Festgemacht! Freiwurf ' + S.teams[1 - e.team].abbr : mine(e.team) ? 'Festgemacht! Angriff gestoppt' : 'Festgemacht: Freiwurf für dich', 1500); break;
+    case 'festFree': if (mine(e.team)) toast('Losgerissen!', 800); else if (mode === 'match') toast('Er reißt sich los!', 800); break;
+    case 'festHold': if (mine(e.team)) toast(e.hint ? 'Fest im Griff: Finte zum Losreißen' : 'Kommt nicht los', 900); break;
+    case 'yellow': setTimeout(() => toast('Gelbe Karte: ' + e.name + ' (' + S.teams[e.team].abbr + ')', 1500), 1700); break;
+    case 'passiveWarn': if (mine(e.team)) toast('Zeitspiel droht: noch 4 Pässe', 1300); break;
     case 'timing': if (mine(e.team)) timing(e); break;
     case 'shot': audio.shot(); audio.ooh();
       // perfekter Wurf: kurze Zeitlupe, die Kamera rückt etwas heran
       if (e.perfect && mine(e.team) && !online) { timeScale = 0.3; slowEnd = performance.now() + 1100; }
       break;
-    case 'tackleFail': if (mine(e.team) && e.early && hintN++ < 4) toast('Zugriff halten, bis er prellt', 1000); break;
+    case 'tackleFail': if (mine(e.team) && e.early && hintN++ < 4) toast('Von vorn halten macht fest · bei Grün tippen', 1100); break;
     case 'goal': {
       audio.goal(); audio.net(); if (mine(e.team)) audio.fanfare();
       const b = $('#banner'), k = kits[e.team], light = k.main === '#f4f4f4';
@@ -585,7 +594,7 @@ function onEvent(e) {
     case 'beat': if (e.up && e.human && mine(e.team)) toast(e.kind === 'stand' ? 'Am Block vorbei!' : e.kind === 'hip' ? 'Unter dem Block durch!' : 'Über den Block!', 800); break;
     case 'steal': audio.catch(); toast(duo() ? S.teams[e.team].abbr + ': ' + (e.icept ? 'Abgefangen!' : 'Ballgewinn!') : e.team === view.me ? (e.icept ? 'Abgefangen!' : e.clean ? 'Ball herausgespielt!' : 'Ballgewinn!') : 'Ballverlust'); break;
     case 'passive': audio.whistle(); toast('Zeitspiel'); break;
-    case 'restart': toast(e.kind === 'gk' ? (mine(e.team) ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && mine(e.team) ? 1600 : 900); break;
+    case 'restart': if (e.kind !== 'free') toast(e.kind === 'gk' ? (mine(e.team) ? 'Abwurf: Mitspieler wählen, Pass drücken' : 'Abwurf ' + S.teams[e.team].abbr) : 'Einwurf ' + S.teams[e.team].abbr, e.kind === 'gk' && mine(e.team) ? 1600 : 900); break;
     case 'horn': audio.horn(); break;
   }
 }
@@ -698,6 +707,12 @@ function hud(now) {
     if (txt !== lastPen[t]) { lastPen[t] = txt; const e = $('#pen' + t); e.textContent = txt; e.classList.toggle('on', !!txt); }
   }
   $('#passive').classList.toggle('on', S.phase === 'play' && S.shotClock > 22 && mine(S.poss));
+  { // Festmachen: Balken, solange ein Ballführer im Griff ist. Für den Abwehrspieler zählt er zum Pfiff hoch, für den Gehaltenen zeigt er, wie lange er noch abspielen kann.
+    const fh = S.ball.state === 'held' ? S.players[S.ball.holder] : null, on = !!fh && fh.clamp > 0 && fh.clampT > 0.1 && S.phase === 'play', fb = $('#festbar');
+    fb.classList.toggle('on', on);
+    if (on) { const grip = fh.clampT >= 1, held = mine(fh.team) && !duo(); fb.classList.toggle('grip', grip); $('#festfill').style.width = Math.min(100, fh.clampT / 3 * 100).toFixed(0) + '%';
+      const lab = held ? (grip ? 'IM GRIFF · FINTE!' : 'ABSPIELEN!') : (grip ? 'FEST · HALTEN' : 'FESTMACHEN'); if (fb.dataset.l !== lab) { fb.dataset.l = lab; $('#festlab').textContent = lab; } }
+  }
   if (toastT && now > toastT) { toastT = 0; $('#toast').classList.remove('on'); }
 }
 

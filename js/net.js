@@ -65,7 +65,7 @@ export function openLink(role, code, h, o = {}) {
 
 // ---------------------------------------------------------------- Spielstand packen
 // Nur was Bild und Anzeige brauchen. Zeitgeber, die nach Ablauf weiter ins Minus laufen, werden bei -1 festgehalten, damit sie sich nicht ständig ändern.
-const PK = ['x', 'y', 'vx', 'vy', 'face', 'h', 'jumpT', 'jumpDur', 'shot', 'drib', 'feint', 'tired', 'stun', 'armT', 'blockT', 'lunge', 'stam', 'sprint', 'passT', 'dive', 'bump', 'saveT', 'saveDir', 'saveH', 'ready', 'push', 'open', 'thr', 'thrSide', 'prone', 'swipe', 'fkind', 'burst', 'clamp', 'clinch', 'out', 'outDur', 'fit'];
+const PK = ['x', 'y', 'vx', 'vy', 'face', 'h', 'jumpT', 'jumpDur', 'shot', 'drib', 'feint', 'tired', 'stun', 'armT', 'blockT', 'lunge', 'stam', 'sprint', 'passT', 'dive', 'bump', 'saveT', 'saveDir', 'saveH', 'ready', 'push', 'open', 'thr', 'thrSide', 'prone', 'swipe', 'fkind', 'burst', 'clamp', 'clampT', 'clinch', 'out', 'outDur', 'fit'];
 const TIMER = new Set(['stun', 'armT', 'blockT', 'lunge', 'bump', 'push', 'prone', 'swipe', 'burst', 'clamp', 'clinch', 'saveT', 'feint', 'jumpT']);
 const BK = ['x', 'y', 'h', 'vx', 'vy', 'state', 'holder', 'target', 't', 'dur', 'shot'];
 const TK = ['t', 'phase', 'phaseT', 'half', 'clock', 'poss', 'shotClock', 'hero', 'goalTeam', 'score', 'ctrl', 'seven', 'lastScorer'];

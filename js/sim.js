@@ -10,9 +10,9 @@ const hyp = Math.hypot;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export const DIFF = {
-  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95, dodge: 0.14, secure: 0.88 },
-  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1, dodge: 0.3, secure: 0.74 },
-  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03, dodge: 0.44, secure: 0.6 }
+  leicht: { think: 0.8, shotThr: 0.6, tackle: 0.11, tackleEvery: 1.9, festEvery: 3.4, blockReact: 1.2, gkReact: 0.27, gkSpeed: 4.3, gkReach: 0.5, err: 0.46, icept: 0.2, spd: 0.95, dodge: 0.14, secure: 0.88 },
+  mittel: { think: 0.55, shotThr: 0.5, tackle: 0.17, tackleEvery: 1.4, festEvery: 2.2, blockReact: 2.2, gkReact: 0.22, gkSpeed: 4.9, gkReach: 0.56, err: 0.34, icept: 0.36, spd: 1, dodge: 0.3, secure: 0.74 },
+  schwer: { think: 0.4, shotThr: 0.44, tackle: 0.23, tackleEvery: 1.1, festEvery: 1.5, blockReact: 3.4, gkReact: 0.18, gkSpeed: 5.4, gkReach: 0.62, err: 0.25, icept: 0.5, spd: 1.03, dodge: 0.44, secure: 0.6 }
 };
 
 const fwd = t => (t === 0 ? 1 : -1);
@@ -37,11 +37,12 @@ export function createMatch(o) {
     human: o.human || [true, false], ctrl: [2, 9],
     // Karriere: pro[t] ist der eine Spieler, den der Mensch in Team t steuert (-1 = ganzes Team wie gewohnt). call = wann er den Ball gefordert hat.
     pro: [-1, -1], call: [-9, -9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
-    buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
+    free: null, buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
     tac: [newTac(), newTac()], threat: [null, null], mark: [{}, {}], presser: [-1, -1], presser2: [-1, -1], chaser: [-1, -1],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null, bench: [[], []], subT: [0, 0],
-    stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001] },
+    stats: { shots: [0, 0], saves: [0, 0], steals: [0, 0], passes: [0, 0], blocks: [0, 0], poss: [0.001, 0.001], fest: [0, 0] },
+    warnPass: 0, yellows: [0, 0], cards: {},
     ball: { x: 20, y: 10, h: 1.1, vx: 0, vy: 0, state: 'held', holder: 2, from: -1, target: -1, lastTeam: 0, t: 0, dur: 1, looseT: 0, tested: {}, shot: null, sw: [true, true], tx: 0, ty: 0, h0: 1.5, hT: 1 }
   };
   for (let t = 0; t < 2; t++) {
@@ -57,7 +58,7 @@ export function createMatch(o) {
         x: 0, y: 0, vx: 0, vy: 0, face: t === 0 ? 0 : Math.PI, h: 0,
         jumpT: 0, jumpDur: 0.5, jvx: 0, jvy: 0, shot: null, charge: 0, charging: false,
         stun: 0, cool: 0, protect: 0, armT: 0, blockT: 0, lunge: 0, think: 0, drive: 0, gotT: 0, lastFrom: -1,
-        hold: 0, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0, fkind: 'step', fkx: 0, fky: 0, burst: 0, clamp: 0, clampT: 0, clinch: 0, out: 0, outDur: 0, pens: 0, fit: 1
+        hold: 0, festBy: -1, holdOn: false, stam: 1, sprint: false, passT: -1, dive: 0, lungeTo: -1, bump: 0, carryT: 0, dph: 0, saveT: 0, saveDir: 0, saveH: 1, ready: false, push: 0, open: false, feintT: -9, thr: 'jump', prone: 0, swipe: 0, fkind: 'step', fkx: 0, fky: 0, burst: 0, clamp: 0, clampT: 0, clinch: 0, out: 0, outDur: 0, pens: 0, fit: 1
       });
     }
   }
@@ -76,12 +77,12 @@ export function kickoff(S, t, quick) {
     if (p.gk) { p.x = ownGX(p.team) + f * 1.2; p.y = GC; }
     else { p.x = 20 - f * (k ? KD : OD)[p.role]; p.y = (k ? KY : OY)[p.role]; }
     p.vx = p.vy = 0; p.face = p.team === 0 ? 0 : Math.PI; p.h = 0; p.jumpT = 0; p.shot = null; p.charge = 0; p.charging = false;
-    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0; p.burst = 0; p.clamp = 0; p.clampT = 0; p.clinch = 0;
+    p.stun = 0; p.cool = 0; p.protect = 0; p.armT = 0; p.blockT = 0; p.lunge = 0; p.react = false; p.clamp = 0; p.clampT = 0; p.festBy = -1; p.holdOn = false; p.think = rnd(0.5, 0.9); p.dive = 0; p.feint = 0; p.drib = false; p.lungeTo = -1; p.bump = 0; p.carryT = 0; p.open = false; p.prone = 0; p.swipe = 0; p.saveT = 0; p.ready = false; p.push = 0; p.burst = 0; p.clamp = 0; p.clampT = 0; p.clinch = 0;
   }
   const pick = tm => { const m = S.players[tm * 7 + 2]; return m.out > 0 ? S.players.find(q => q.team === tm && !q.gk && !(q.out > 0)) : m; };
   const kh = pick(t); if (kh.id !== t * 7 + 2) { kh.x = 20 - fwd(t) * 0.35; kh.y = 10; }
   const b = S.ball; b.state = 'held'; b.holder = kh.id; b.vx = b.vy = 0; b.shot = null; b.lastTeam = t;
-  S.poss = t; S.shotClock = 0; S.warned = false; S.ctrl = [S.pro[0] >= 0 ? S.pro[0] : pick(0).id, S.pro[1] >= 0 ? S.pro[1] : pick(1).id]; S.seven = null;
+  S.poss = t; S.shotClock = 0; S.warned = false; S.warnPass = 0; S.ctrl = [S.pro[0] >= 0 ? S.pro[0] : pick(0).id, S.pro[1] >= 0 ? S.pro[1] : pick(1).id]; S.seven = null;
   S.phase = 'pre'; S.phaseT = quick ? 1.15 : 1.5; park(S); autoSub(S, 0); autoSub(S, 1);
   for (let k = 0; k < 2; k++) { const T = S.tac[k]; T.by = GC; T.brk = -9; T.play = null; T.swap = null; T.inId = -1; T.nextPlay = S.t + rnd(5, 8); }
   if (quick) {
@@ -146,7 +147,8 @@ function attackSlot(S, p) {
   return { x: gx - f * d, y, run: crossed ? 1 : 0 };
 }
 const DY = [3.2, 6.0, 8.7, 14.0, 16.8, 11.3];
-const HGAP = 1.15, HTK = 0.65, FEINT = 0.3, CGAP = 1.05, TKL = 0.5, LAG = 0.4, ANT = 1.35, ABS = 0.38, PIVW = 0.75, DSP = 6.2;   // Abstimmung der Abwehr und der Ballführer, gemessen mit hbtest/eng.mjs
+// Wurfausgang und Wurfauswahl, abgestimmt auf Ligawerte (Rückraum rund 43 %, gesamt rund 62 %, Paradenquote rund 28 %), gemessen mit hbtest/shots2.mjs
+const NEARSIG = 0.7, FARSIG = 0.02, FARM = 0.75, OVER = 0.9, FARTHR = -0.13, CPUJ = 2.6, WINGR = 1.5, NEARP = 0.5, FARREACT = 1, FARCLK = 7, FARBLK = 0.25, WTHR = 0.1, PAT = 9, PATK = 0.06, HGAP = 1.15, HTK = 0.65, FEINT = 0.3, CGAP = 1.05, TKL = 0.5, LAG = 0.4, ANT = 1.35, ABS = 0.38, PIVW = 0.75, DSP = 6.2;   // Abstimmung der Abwehr und der Ballführer, gemessen mit hbtest/eng.mjs
 function defendSlot(S, p) {
   const t = p.team, gx = ownGX(t), f = fwd(t), b = S.ball;
   const y = DY[p.role] + clamp((S.tac[t].by - GC) * 0.3, -2.3, 2.3);   // die Reihe verschiebt mit etwas Verzögerung: schnelles Passspiel reißt Lücken
@@ -255,10 +257,42 @@ function autoSub(S, t) {
 // Höchstens zwei Spieler eines Teams fehlen gleichzeitig; der Torwart bekommt keine Strafe.
 export function benchSpot(p) { const n = p.id % 7; return { x: L / 2 + (p.team === 0 ? -1 : 1) * (3.2 + (n % 3) * 0.95), y: -0.85 }; }
 function park(S) { for (const p of S.players) if (p.out > 0) { const bs = benchSpot(p); p.x = bs.x; p.y = bs.y; p.vx = p.vy = 0; p.h = 0; p.face = Math.PI / 2; } }
+// Progressive Bestrafung: zuerst die Gelbe Karte (je Spieler eine, je Team höchstens drei), danach zwei Minuten
+function punish(S, d) {
+  const key = d.team + ':' + d.num;
+  if (!S.cards[key] && S.yellows[d.team] < 3) { S.cards[key] = 1; S.yellows[d.team]++; ev(S, 'yellow', { id: d.id, team: d.team, name: d.name, num: d.num }); return; }
+  suspend(S, d);
+}
+// Freiwurf: der Angriff beginnt neu, frühestens an der Neun-Meter-Linie, die Abwehr hält drei Meter Abstand.
+// fest = true: der Ballführer wurde drei Sekunden festgemacht. Die Zeit bis zum Zeitspiel läuft weiter und rückt etwas vor.
+// Festmachen in zwei Stufen: in der ersten Sekunde kann der Ballführer noch abspielen oder werfen. Danach sitzt der Griff: nur Losreißen
+// mit der Finte hilft noch. Nach drei Sekunden pfeift der Schiedsrichter Freiwurf.
+export const FEST = 3, GRIP = 1;
+const PASSIVE_PASSES = 4;
+const gripped = p => p.clamp > 0 && p.clampT >= GRIP;
+function freeThrow(S, c, d, fest) {
+  const t = c.team, gx = atkGX(t); let x = c.x, y = c.y;
+  const ny = clamp(y, GY0, GY1), dx = x - gx, dy = y - ny, dd = hyp(dx, dy) || 1;
+  if (dd < 9.25) { x = gx + dx / dd * 9.25; y = ny + dy / dd * 9.25; }
+  for (const q of S.players) { q.clamp = 0; q.clampT = 0; q.festBy = -1; q.holdOn = false; q.clinch = 0; }
+  if (fest) { S.stats.fest[d.team]++; S.shotClock += 2; ev(S, 'fest', { id: d.id, team: d.team, from: c.id }); }
+  restart(S, 'free', t, x, y);
+  const tk = S.players[S.ball.holder], ogx = ownGX(1 - t);
+  for (const q of S.players) {
+    if (q.team === t || q.gk || q.out > 0) continue;
+    let rx = q.x - tk.x, ry = q.y - tk.y; const r = hyp(rx, ry);
+    if (r >= 3) continue;
+    if (r < 0.05) { rx = ogx - tk.x; ry = GC - tk.y; }
+    const rl = hyp(rx, ry) || 1; q.x = tk.x + rx / rl * 3; q.y = clamp(tk.y + ry / rl * 3, 0.5, W - 0.5); q.vx = q.vy = 0;
+    const cd = cdist(q.x, q.y, ogx); if (cd < 6.3) { const qy = clamp(q.y, GY0, GY1), ex = q.x - ogx, ey = q.y - qy, el = hyp(ex, ey) || 1; q.x = ogx + ex / el * 6.3; q.y = qy + ey / el * 6.3; }
+  }
+  S.tac[t].play = null; S.tac[t].swap = null;
+  S.free = { id: tk.id, until: S.t + 1.7 };
+}
 export function suspend(S, d) {
   if (d.gk || d.out > 0 || (S.ball.state === 'held' && S.ball.holder === d.id) || S.players.filter(q => q.team === d.team && q.out > 0).length >= 2) return false;
   d.outDur = Math.max(14, S.halfLen * 0.1); d.out = d.outDur; d.pens++;
-  d.shot = null; d.jumpT = 0; d.h = 0; d.stun = 0; d.lunge = 0; d.lungeTo = -1; d.blockT = 0; d.swipe = 0; d.clinch = 0;
+  d.shot = null; d.jumpT = 0; d.h = 0; d.stun = 0; d.lunge = 0; d.lungeTo = -1; d.blockT = 0; d.swipe = 0; d.clinch = 0; d.holdOn = false;
   const bs = benchSpot(d); d.x = bs.x; d.y = bs.y; d.vx = d.vy = 0; d.face = Math.PI / 2;
   if (S.ctrl[d.team] === d.id && S.pro[d.team] < 0) { const n = nearestField(S, d.team, S.ball.x, S.ball.y, d.id); if (n) S.ctrl[d.team] = n.id; }
   ev(S, 'penalty', { id: d.id, team: d.team, name: d.name, num: d.num });
@@ -294,10 +328,11 @@ function moveTo(p, tx, ty, spd, dt, acc) {
 function giveBall(S, p) {
   const b = S.ball, prev = S.poss;
   b.state = 'held'; b.holder = p.id; b.vx = b.vy = 0; b.lastTeam = p.team; b.shot = null;
+  p.clamp = 0; p.clampT = 0; p.festBy = -1;
   p.protect = 0.45; p.gotT = S.t; p.think = rnd(0.18, 0.42); p.charge = 0; p.charging = false; p.drive = rnd(-2.2, 2.2); p.driveY = undefined;
   if (p.gk) p.hold = rnd(0.7, 1.1);
   if (prev !== p.team) {
-    S.poss = p.team; S.shotClock = 0; S.warned = false;
+    S.poss = p.team; S.shotClock = 0; S.warned = false; S.warnPass = 0;
     // Ballgewinn in der eigenen Hälfte: Tempogegenstoß
     if (S.phase === 'play' && fwd(p.team) * (p.x - ownGX(p.team)) < 21) S.tac[p.team].brk = S.t + 5.5;
   }
@@ -353,7 +388,9 @@ function doPass(S, p, m) {
   m.lastFrom = p.id;
   S.stats.passes[p.team]++;
   if (S.human[p.team] && !m.gk && S.pro[p.team] < 0) S.ctrl[p.team] = m.id;
-  ev(S, 'pass', { run: run > 0, team: p.team, id: p.id, to: m.id });
+  p.clamp = 0; p.clampT = 0; p.festBy = -1;
+  if (S.warned) S.warnPass++;
+  ev(S, 'pass', { run: run > 0, team: p.team, id: p.id, to: m.id, left: S.warned ? Math.max(0, PASSIVE_PASSES - S.warnPass) : -1 });
 }
 
 // steht ein Abwehrspieler dicht in der Wurfbahn?
@@ -388,7 +425,9 @@ function airShot(S, p) {
   let dx = gx - p.x, dy = GC - p.y; const d = hyp(dx, dy) || 1; dx /= d; dy /= d;
   let ux = dx, uy = dy;
   if (speed > 1.8) { ux = dx * 0.55 + p.vx / speed * 0.45; uy = dy * 0.55 + p.vy / speed * 0.45; const n = hyp(ux, uy) || 1; ux /= n; uy /= n; }
-  const js = kind === 'dive' ? 4.5 : speed > 1.8 ? 3.9 : 2.2;
+  const wing = Math.abs(p.y - GC) > 5 && Math.abs(gx - p.x) < 5.6;
+  if (wing) { const wx = gx - fwd(p.team) * 3.2 - p.x, wy = GC + Math.sign(p.y - GC) * 1.2 - p.y, wn = hyp(wx, wy) || 1; ux = wx / wn; uy = wy / wn; }
+  const js = wing ? 4.8 : kind === 'dive' ? 4.5 : !sh.human && dG > 8.9 ? CPUJ : speed > 1.8 ? 3.9 : 2.2;
   p.jumpDur = kind === 'dive' ? 0.7 : 0.62; p.jumpT = p.jumpDur; p.jvx = ux * js; p.jvy = uy * js;
   ev(S, 'windup', { id: p.id, kind });
 }
@@ -433,13 +472,14 @@ function releaseShot(S, p) {
   const side = stand && !S.seven ? sh.side || 0 : 0;
   const q = sh.q == null ? 0.6 : sh.q;
   // Streuung: Der Sprungwurf ist aus der Distanz genauer, der Schlagwurf verliert hinter 8,5 m; in der Luft stört der Gegner weniger
-  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) * (1 + (1 - p.fit) * 0.7) + Math.max(0, dG - 8) * 0.035 + (press < 1.3 ? (air ? 0.07 : 0.12) : 0) + (hip ? 0.05 : 0) + (side ? 0.02 + Math.max(0, dG - 8.5) * 0.03 : 0);
-  const ty = sh.ty + gauss() * sigma;
+  const sigma = tp.err * (sh.human ? 0.4 + 1.3 * (1 - q) : 1) * (1 - (p.ovr - 82) * 0.012) * (1 + (1 - p.fit) * 0.7) * (S.seven ? 1 : dG < 8.2 ? NEARSIG : FARM) + Math.max(0, dG - 8) * (S.seven ? 0.035 : FARSIG) + (press < 1.3 ? (air ? 0.07 : 0.12) * (dG < 8.2 ? NEARP : 1) : 0) + (hip ? 0.05 : 0) + (side ? 0.02 + Math.max(0, dG - 8.5) * 0.03 : 0);
+  const gripped = p.clamp > 0 && !S.seven;
+  const ty = sh.ty + gauss() * (sigma + (gripped ? 0.16 : 0));
   // der Schlagwurf verlässt die Hand seitlich neben dem Körper: so geht der Ball am Block vorbei
   let sx = p.x, sy = p.y;
   if (side) { const ax = gx - p.x, ay = GC - p.y, ad = hyp(ax, ay) || 1; sx += -ay / ad * side * 0.62; sy += ax / ad * side * 0.62; }
   const dx = gx - sx, dy = ty - sy, d = hyp(dx, dy) || 1, ux = dx / d, uy = dy / d;
-  const speed = hip ? 19 + 6 * q : stand ? 20 + 7 * q : 21 + 8 * q + (air ? 1.5 : 0) + (dG > 9 ? 0.8 : 0);
+  const speed = (hip ? 19 + 6 * q : stand ? 20 + 7 * q : 21 + 8 * q + (air ? 1.5 : 0) + (dG > 9 ? 0.8 : 0)) * (gripped ? 0.86 : 1);
   S.stats.shots[t]++;
   p.face = Math.atan2(uy, ux);
   // Block durch Abwehrspieler in der Wurfbahn. Der Hüftwurf geht meist unter den Armen durch.
@@ -454,7 +494,7 @@ function releaseShot(S, p) {
       // Springt der Block mit, hilft beim Sprungwurf nur der richtige Moment: am höchsten Punkt geht der Ball drüber.
       // Der Schlagwurf geht seitlich vorbei: gegen hochgerissene Arme fast immer, gegen einen stehenden Abwehrspieler hängt es an der Seite.
       const base = hip ? (up ? 0.19 : 0.075) : stand ? (up ? 0.22 : 0.34) : air ? (up ? lerp(0.85, 0.2, clamp((sh.q == null ? 0.55 : sh.q), 0, 1)) : 0.16) : (up ? 0.75 : 0.3);
-      const pb = base * (1 - perp / 0.85);
+      const pb = base * (1 - perp / 0.85) * (dG > 8.6 && air ? FARBLK : 1);
       if (Math.random() < pb) {
         S.stats.blocks[o]++;
         looseBall(S, q.x - ux * 0.4, q.y - uy * 0.4, -ux * rnd(3, 7) + rnd(-3, 3), -uy * rnd(3, 7) + rnd(-3, 3), o);
@@ -467,7 +507,7 @@ function releaseShot(S, p) {
   b.h0 = (hip ? 0.95 : side ? 1.5 : 2.05) + p.h; b.hT = hip ? rnd(0.15, 0.9) : side ? rnd(0.2, 1.45) : rnd(0.25, 1.75); b.dist = d; b.h = b.h0;
   // am Block vorbei geworfen sieht der Torwart den Ball spät
   if (faced) ev(S, 'beat', { id: p.id, team: t, kind: sh.kind, up: faced === 2, human: sh.human });
-  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25) * (hip ? 1.2 : side && screened ? 1.3 : 1), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed, q, kind: sh.kind, human: sh.human };
+  b.shot = { team: t, shooter: p.id, react: S.tp[o].gkReact * rnd(0.85, 1.25) * (hip ? 1.2 : side && screened ? 1.3 : 1) * (Math.abs(sy - GC) > 5 && Math.abs(gx - sx) < 5.6 ? WINGR : dG > 8.6 && !screened ? FARREACT : 1), perr: gauss() * 0.16, sx, sy, ux, uy, saved: false, speed, q, kind: sh.kind, human: sh.human };
   ev(S, 'shot', { id: p.id, power: q, kind: sh.kind, team: t, perfect: sh.human && q > 0.8 });
 }
 
@@ -495,7 +535,11 @@ function tryTackle(S, d, c, run, auto) {
     // Foul: von hinten in einen frei durchgebrochenen Spieler. Das gibt Siebenmeter. Sauberes Herausspielen von vorn bleibt immer straffrei.
     ev(S, 'foul', { id: d.id, team: d.team });
     sevenMeter(S, c.team, c);
-    suspend(S, d);
+    punish(S, d);
+  } else if (!front && (humanCtrl ? run : true) && Math.random() < (humanCtrl ? 0.4 : 0.16)) {
+    // Foul von hinten ohne klare Torchance: Freiwurf
+    ev(S, 'foul', { id: d.id, team: d.team, free: true });
+    d.stun = 0.4; freeThrow(S, c, d, false);
   } else {
     // kein Ballgewinn: von vorn wird der Ballführer wenigstens gebremst
     if (front && Math.random() < (run ? 0.25 : 0.35)) { if (!(S.human[c.team] && S.ctrl[c.team] === c.id)) c.bump = 0.3; d.stun = 0.22; d.push = 0.32; ev(S, 'bump', { id: d.id, team: d.team }); }
@@ -527,10 +571,18 @@ function feint(S, p, mx, my) {
   // Steht der Gegner direkt davor, wird daraus ein Überzieher: der Ball geht mit gestrecktem Arm über den Abwehrspieler hinweg.
   let near = 9;
   for (const o of S.players) { if (o.team === t || o.gk) continue; const rx = o.x - p.x, ry = o.y - p.y; if (rx * fx + ry * fy > 0) near = Math.min(near, hyp(rx, ry)); }
+  const humanAtk0 = S.human[t] && S.ctrl[t] === p.id;
+  if (p.clamp > 0 && p.clampT > 0.15) {
+    // festgemacht: losreißen klappt am ehesten sofort, je länger der Griff sitzt, desto seltener
+    const hold = p.festBy >= 0 ? S.players[p.festBy] : null;
+    if (Math.random() > (humanAtk0 ? clamp(0.72 - p.clampT * 0.17, 0.18, 0.72) : clamp(0.42 - p.clampT * 0.12, 0.08, 0.42))) { p.cool = 0.75; ev(S, 'festHold', { id: p.id, team: t }); return; }
+    if (hold) { hold.stun = 0.6; hold.clinch = 0; hold.holdOn = false; hold.cool = 1.2; }
+    ev(S, 'festFree', { id: p.id, team: t });
+  }
   p.fkind = near < 1.75 ? 'over' : 'step';
   p.feintT = S.t; p.feint = 0.38; p.fvx = (lx * side * 0.85 + fx * 0.55) * 8.8; p.fvy = (ly * side * 0.85 + fy * 0.55) * 8.8;
   p.fkx = (-lx * side * 0.95 + fx * 0.2) * 2.6; p.fky = (-ly * side * 0.95 + fy * 0.2) * 2.6; p.cool = 0.9; p.fside = side;
-  p.protect = Math.max(p.protect, 0.42); p.burst = 1.1; p.clamp = 0; p.clampT = 0;
+  p.protect = Math.max(p.protect, 0.42); p.burst = 1.1; p.clamp = 0; p.clampT = 0; p.festBy = -1;
   const humanAtk = S.human[t] && S.ctrl[t] === p.id;
   for (const o of S.players) {
     if (o.team === t || o.gk || o.stun > 0) continue;
@@ -625,7 +677,8 @@ function human(S, t, I, dt) {
       // Zugriff aus der Distanz: ein schneller Schritt zum Ballführer, bei Kontakt folgt der Zugriff von selbst
       const dx = lt.x - p.x, dy = lt.y - p.y, d = hyp(dx, dy) || 1;
       p.vx = dx / d * 9.4; p.vy = dy / d * 9.4;
-      if (d < 1.55 && lt.protect <= 0 && !lt.shot) tryTackle(S, p, lt, true);
+      // am Mann angekommen: ist der Ball gerade frei, wird er herausgeschlagen. Sonst packt der Spieler von vorn zu (Festmachen), nur von hinten greift er sofort nach dem Ball.
+      if (d < 1.55 && lt.protect <= 0 && !lt.shot) { if (lt.open || !(hyp(p.x - ownGX(t), p.y - GC) < hyp(lt.x - ownGX(t), lt.y - GC))) tryTackle(S, p, lt, true); else { p.lunge = 0; p.lungeTo = -1; } }
     } else if (I.b && oppHas && !holder.gk && !holder.shot && p.lunge <= 0 && hyp(holder.x - p.x, holder.y - p.y) < 6) {
       // Zugriff gehalten: der Spieler deckt den Ballführer von selbst, immer zwischen Ball und Tor. Der Stick lenkt mit.
       const gx = ownGX(t), dx = gx - holder.x, dy = GC - holder.y, d = hyp(dx, dy) || 1;
@@ -634,7 +687,7 @@ function human(S, t, I, dt) {
       const dc = hyp(holder.x - p.x, holder.y - p.y), front = hyp(p.x - gx, p.y - GC) < hyp(holder.x - gx, holder.y - GC);
       if (dc < 1.4 && front && holder.jumpT <= 0 && holder.feint <= 0 && holder.protect <= 0 && S.phase === 'play') {
         if (holder.clamp <= 0) ev(S, 'clamp', { id: p.id, team: t });
-        holder.clamp = 0.22; p.clinch = 0.22;
+        holder.clamp = 0.22; p.clinch = 0.22; holder.festBy = p.id;
       }
     } else if (b.state === 'pass' && b.target === p.id && m < 0.25) {
       // Pass unterwegs und Stick losgelassen: der Empfänger läuft dem Ball entgegen
@@ -644,7 +697,7 @@ function human(S, t, I, dt) {
       const sl = defendSlot(S, p); moveTo(p, sl.x, sl.y, 4.8, dt);
     } else {
       let spd = (p.gk ? 3.4 : holder === p ? 5.5 : 6.3) * S.tp[t].spd * (p.sprint ? 1.22 : 1);
-      if (holder === p) spd *= (p.burst > 0 ? 1.2 : 1) * (p.clamp > 0 ? 0.55 : 1);
+      if (holder === p) spd *= (p.burst > 0 ? 1.2 : 1) * (p.clamp > 0 ? lerp(0.55, 0.16, clamp(p.clampT / 1.4, 0, 1)) : 1);
       spd *= 1 - (1 - p.fit) * 0.35;
       if (p.lunge > 0) spd *= 1.5;
       const tx = I.mx * spd, ty = I.my * spd;
@@ -671,7 +724,8 @@ function human(S, t, I, dt) {
         releaseShot(S, p);
       }
     } else if (!p.shot && p.feint <= 0) {
-      if (!S.seven && S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
+      if (gripped(p) && (S.t - B.a < 0.3 || (I.b && S.t - B.b < 0.4))) { B.a = -9; B.b = -9; if (S.t - (p.gripHint || -9) > 1) { p.gripHint = S.t; ev(S, 'festHold', { id: p.id, team: t, hint: true }); } }
+      else if (!S.seven && S.t - B.a < 0.3) { B.a = -9; doPass(S, p, S.players[p.passT]); }
       else if (!p.gk && I.b && S.t - B.b < 0.4) { B.b = -9; startShot(S, p, GC, 0.5, true); }
       else if (!p.gk && !S.seven && S.t - B.c < 0.25 && p.cool <= 0 && p.stun <= 0) { B.c = -9; feint(S, p, I.mx, I.my); }
     }
@@ -688,8 +742,9 @@ function human(S, t, I, dt) {
       if (Cdn && free && p.cool <= 0) { p.blockT = 0.6; p.cool = 0.7; ev(S, 'jumpblock', { id: p.id }); }
       else if ((Bdn || I.b) && free && p.cool <= 0 && holder && !holder.gk) {
         const d = hyp(holder.x - p.x, holder.y - p.y), ok = d < 1.7 && holder.protect <= 0 && !holder.shot;
-        if (ok && holder.open) tryTackle(S, p, holder, false, !Bdn);   // Ball ist frei: zugreifen. Genau getippt ist sicherer als nur gehalten.
-        else if (Bdn && ok) { p.cool = 0.45; ev(S, 'tackleFail', { id: p.id, team: t, early: true }); }
+        // Ball ist frei: herausschlagen. Genau getippt ist sicherer als nur gehalten. Wer den Gegner gerade festmacht, hält weiter und greift nur auf Tippen zu.
+        if (ok && holder.open && (Bdn || !(holder.clamp > 0 && holder.festBy === p.id))) tryTackle(S, p, holder, false, !Bdn);
+        else if (Bdn && ok && !(holder.clamp > 0 && holder.festBy === p.id) && !(hyp(p.x - ownGX(t), p.y - GC) < hyp(holder.x - ownGX(t), holder.y - GC))) { p.cool = 0.45; ev(S, 'tackleFail', { id: p.id, team: t, early: true }); }
         else if (Bdn && d < 4.5) { p.lunge = 0.34; p.lungeTo = holder.id; p.cool = 0.55; holder.react = true; ev(S, 'lunge', { id: p.id }); }
         else if (Bdn) { p.lunge = 0.22; p.lungeTo = -1; p.cool = 0.4; }
       }
@@ -705,7 +760,7 @@ function spotQ(x, y, gx) {
   const dx = Math.abs(gx - x), dG = cdist(x, y, gx), ang = Math.abs(Math.atan2(GY1 - y, dx) - Math.atan2(GY0 - y, dx));
   return clamp(ang / 0.42, 0, 1) * (dG > 8.5 ? clamp(1 - (dG - 8.5) * 0.16, 0.3, 1) : 1);
 }
-function shotQuality(S, p) {
+function shotQuality(S, p, over) {
   const gx = atkGX(p.team), dx = Math.abs(gx - p.x), dG = cdist(p.x, p.y, gx);
   const ang = Math.abs(Math.atan2(GY1 - p.y, dx) - Math.atan2(GY0 - p.y, dx));
   let q = clamp(ang / 0.42, 0, 1);
@@ -714,7 +769,7 @@ function shotQuality(S, p) {
   for (const o of S.players) {
     if (o.team === p.team || o.gk) continue;
     const rx = o.x - p.x, ry = o.y - p.y, along = (rx * ux + ry * uy) / d, perp = Math.abs(rx * uy - ry * ux) / d;
-    if (along > 0.3 && along < 3.2 && perp < 0.9) q *= 0.62;
+    if (along > 0.3 && along < 3.2 && perp < 0.9) q *= over ? OVER : 0.62;   // der Rückraumwurf geht über den Block
   }
   return q;
 }
@@ -736,7 +791,11 @@ function cpuShoot(S, p) {
   const g = S.players[gkId(1 - p.team)];
   let ty = g.y > GC ? GY0 + 0.4 : GY1 - 0.4;
   if (Math.random() < 0.22) ty = 2 * GC - ty;
+  // von außen geht der Wurf meist in die lange Ecke, und der Außen bleibt länger in der Luft
+  const wing = Math.abs(p.y - GC) > 5 && Math.abs(atkGX(p.team) - p.x) < 5.6;
+  if (wing) ty = Math.random() < 0.85 ? (p.y < GC ? GY1 - 0.3 : GY0 + 0.3) : (p.y < GC ? GY0 + 0.35 : GY1 - 0.35);
   startShot(S, p, ty, null, false);
+  if (wing && p.shot && p.shot.kind !== 'hip' && p.shot.kind !== 'stand') p.shot.rel = rnd(0.36, 0.44);
 }
 
 function aiCarrier(S, p, dt) {
@@ -768,14 +827,18 @@ function aiCarrier(S, p, dt) {
     if (shotQuality(S, p) > tp.shotThr + 0.12 && dG < 10.2) { T.play = null; cpuShoot(S, p); }
     return;
   }
+  if (gripped(p)) { if (p.cool <= 0 && p.think <= 0) { p.think = rnd(0.7, 1.1); feint(S, p, 0, 0); } else moveTo(p, p.x, p.y, 1, dt); return; }
   const held = p.clamp > 0 && p.clampT > 0.25 + tp.think * 0.5;
   if (held && p.cool <= 0 && Math.random() < tp.dodge * dt * 6) { feint(S, p, 0, 0); return; }
   if (p.think <= 0 && p.protect <= 0.25) {
     p.think = tp.think * rnd(0.7, 1.3);
-    const q = shotQuality(S, p) * (p.clamp > 0 ? 0.6 : 1), late = S.shotClock > 20;
+    const far = dG > 8.7 && p.role >= 1 && p.role <= 3 && S.t >= T.brk && S.shotClock > FARCLK;
+    const q = shotQuality(S, p, far) * (p.clamp > 0 ? 0.6 : 1), late = S.shotClock > 20;
     // Kreisläufer und Außen sind Spezialisten für ihre Würfe: sie nehmen sie früher
-    const thr = (brk ? tp.shotThr - 0.04 : tp.shotThr + Math.max(0, 6 - S.shotClock) * 0.05) - (dG < 7.9 ? (p.role === 5 || p.id === T.inId ? 0.16 : p.role === 0 || p.role === 4 ? 0.12 : 0) : 0);
-    if (dG < 10.6 && (q > thr || (late && q > 0.25) || S.shotClock > 26)) { cpuShoot(S, p); return; }
+    const thr = (far ? FARTHR : 0) + (brk ? tp.shotThr - 0.04 : tp.shotThr + (q > 0.9 ? 0 : Math.max(0, PAT - S.shotClock) * PATK)) - (dG < 7.9 ? (p.role === 5 || p.id === T.inId ? 0.16 : p.role === 0 || p.role === 4 ? WTHR : 0) : 0);
+    const lastPass = S.warned && S.warnPass >= PASSIVE_PASSES - 1;   // Zeitspiel: nach vier Pässen muss der Wurf kommen
+    if (dG < 10.6 && (q > thr || ((late || lastPass) && q > 0.25) || S.shotClock > 26 || (S.warned && S.warnPass >= PASSIVE_PASSES))) { cpuShoot(S, p); return; }
+    if (S.warned && S.warnPass >= PASSIVE_PASSES && dG < 13) { cpuShoot(S, p); return; }
     let best = null, bs = -1e9;
     for (const m of S.players) {
       if (m.team !== t || m.gk || m === p || m.out > 0) continue;
@@ -793,6 +856,8 @@ function aiCarrier(S, p, dt) {
     // wenn ein Mitspieler klar besser steht oder wenn es zu lange dauert.
     const need = dG > 15 ? (brk ? -0.15 : 0.1) : bound ? -0.05 : since > 1.2 ? 0.1 : 0.45;
     // Eins gegen eins: steht der Abwehrspieler direkt davor, wird er auch mal mit einer Finte angegangen statt abzuspielen
+    // im Griff: abspielen, wenn jemand frei ist, sonst losreißen
+    if (held && p.cool <= 0 && (!best || Math.random() < 0.3)) { feint(S, p, 0, 0); return; }
     const duel = press < 1.7 && dG < 12 && p.cool <= 0 && !held;
     if (duel && Math.random() < FEINT) { feint(S, p, 0, 0); return; }
     if (best && bs > own + need) { doPass(S, p, best); return; }
@@ -804,7 +869,7 @@ function aiCarrier(S, p, dt) {
   const straight = S.t - (p.crossT || -9) < 1.4;
   const ty = straight ? clamp(p.y + (GC - p.y) * 0.15, 1.5, 18.5) : p.driveY !== undefined && dG < 15 ? p.driveY : clamp(p.y * 0.6 + GC * 0.4 + p.drive, 1.5, 18.5);
   const tx = gx - f * (creaseDepth(ty) + 0.75);
-  moveTo(p, tx, ty, (brk && dG > 11 ? 5.9 : 5.3) * tp.spd * (p.bump > 0 ? 0.4 : 1) * (p.clamp > 0 ? 0.45 : 1) * (p.burst > 0 ? 1.12 : 1), dt);
+  moveTo(p, tx, ty, (brk && dG > 11 ? 5.9 : 5.3) * tp.spd * (p.bump > 0 ? 0.4 : 1) * (p.clamp > 0 ? lerp(0.45, 0.14, clamp(p.clampT / 1.4, 0, 1)) : 1) * (p.burst > 0 ? 1.12 : 1), dt);
 }
 
 function aiField(S, p, dt) {
@@ -837,7 +902,12 @@ function aiField(S, p, dt) {
       const dx = gx - c.x, dy = GC - c.y, d = hyp(dx, dy) || 1, gap = !live ? ANT : dGoal >= 11.5 ? 2.1 : S.human[t] && S.pro[t] < 0 ? HGAP : CGAP;
       tx = c.x + dx / d * gap; ty = c.y + dy / d * gap; spd = 6.5;
       if (dGoal < 11.5) { const over = cdist(tx, ty, gx) - 8.6; if (over > 0) { tx += dx / d * over; ty += dy / d * over; } }
-      if (live && S.phase === 'play' && dist < 1.45 && p.cool <= 0 && c.protect <= 0 && !c.shot && Math.random() < dt / tp.tackleEvery * (S.human[t] && S.pro[t] < 0 ? HTK : TKL)) tryTackle(S, p, c);
+      // Festmachen: steht der Heraustreter eng und torseitig am Ballführer, packt er zu und hält. Solange er hält, greift er nicht nach dem Ball.
+      const canHold = live && S.phase === 'play' && dist < 1.35 && dGoal < 12 && c.protect <= 0 && !c.shot && c.jumpT <= 0 && c.feint <= 0 && p.stun <= 0 && cdist(p.x, p.y, gx) < dGoal + 0.2;
+      if (!canHold) p.holdOn = false;
+      else if (!p.holdOn && p.cool <= 0 && c.clamp <= 0 && Math.random() < dt / tp.festEvery) { p.holdOn = true; ev(S, 'clamp', { id: p.id, team: t }); }
+      if (p.holdOn) { c.clamp = 0.22; p.clinch = 0.22; c.festBy = p.id; tx = p.x; ty = p.y; }
+      else if (live && S.phase === 'play' && dist < 1.45 && p.cool <= 0 && c.protect <= 0 && !c.shot && Math.random() < dt / tp.tackleEvery * (S.human[t] && S.pro[t] < 0 ? HTK : TKL)) tryTackle(S, p, c);
     } else if (mk !== undefined && dGoal < 13) {
       const a = S.players[mk], ux = b.x - a.x, uy = b.y - a.y, d = hyp(ux, uy) || 1;
       ty = clamp(a.y + uy / d * 0.7, s.y - 1.9, s.y + 1.9);
@@ -944,6 +1014,16 @@ function physics(S, dt) {
     else if (!held) ta = Math.atan2(b.y - p.y, b.x - p.x);
     let da = ta - p.face; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     p.face += da * Math.min(1, dt * 11);
+  }
+  // Freiwurf: bis er ausgeführt ist, bleibt die Abwehr drei Meter vom Werfer weg
+  if (S.free) {
+    const tk = P[S.free.id];
+    if (S.t > S.free.until || b.state !== 'held' || b.holder !== tk.id) S.free = null;
+    else for (const q of P) {
+      if (q.team === tk.team || q.gk || q.out > 0) continue;
+      const rx = q.x - tk.x, ry = q.y - tk.y, r = hyp(rx, ry);
+      if (r < 3 && r > 0.01) { q.x = tk.x + rx / r * 3; q.y = clamp(tk.y + ry / r * 3, 0.4, W - 0.4); }
+    }
   }
   for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
     const a = P[i], c = P[j];
@@ -1146,7 +1226,11 @@ export function step(S, dt, inputs) {
   ballUpdate(S, dt);
   if (S.phase !== 'play') return;
   if (S.shotClock > 22 && !S.warned && b.state !== 'shot') { S.warned = true; ev(S, 'passiveWarn', { team: S.poss }); }
-  if (S.shotClock > 30 && b.state !== 'shot') { ev(S, 'passive', { team: S.poss }); restart(S, 'gk', 1 - S.poss); return; }
+  if ((S.shotClock > 30 || (S.warned && S.warnPass > PASSIVE_PASSES)) && b.state !== 'shot') { ev(S, 'passive', { team: S.poss }); restart(S, 'gk', 1 - S.poss); return; }
+  if (S.phase === 'play' && b.state === 'held') {
+    const h = S.players[b.holder];
+    if (h.clamp > 0 && h.clampT >= FEST && h.festBy >= 0 && !h.shot && h.jumpT <= 0) { freeThrow(S, h, S.players[h.festBy], true); return; }
+  }
   if (S.clock >= S.halfLen && b.state !== 'shot') endHalf(S);
 }
 

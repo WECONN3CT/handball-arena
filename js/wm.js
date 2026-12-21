@@ -2,7 +2,7 @@
 // Reine Logik ohne Bildschirm. Modus wie beim echten Turnier: die ersten drei jeder Vorrundengruppe kommen weiter und nehmen die Ergebnisse
 // gegeneinander mit, in der Hauptrunde spielen sie gegen die drei Teams der Nachbargruppe, die ersten zwei jeder Hauptrundengruppe stehen im Viertelfinale.
 // Die Paarungen ab dem Viertelfinale sind hier über Kreuz angesetzt (I gegen III, II gegen IV), der Präsidentenpokal der Gruppenletzten wird nicht gespielt.
-import { simScore } from './career.js?v=31';
+import { simScore } from './career.js?v=32';
 
 export const MAIN = { I: ['A', 'B'], II: ['C', 'D'], III: ['E', 'F'], IV: ['G', 'H'] };
 const PRE_DAYS = [[[0, 3], [1, 2]], [[0, 2], [3, 1]], [[0, 1], [2, 3]]];

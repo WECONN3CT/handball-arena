@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=31';
-import { SIL, SIL_W } from './logo.js?v=31';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=32';
+import { SIL, SIL_W } from './logo.js?v=32';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=31')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=32')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -800,6 +800,10 @@ export class Arena {
     // Zielanzeige im Tor, solange der eigene Spieler zum Wurf ausholt
     this.aim = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false })); this.aim.rotation.y = Math.PI / 2; this.aim.visible = false; this.aim.renderOrder = 9; this.scene.add(this.aim);
     this.stealRing = ring(0.62, 0.8, 0x39d98a); this.stealState = 0; this.fire = 0; this._v = new THREE.Vector3();
+    // Festmachen: ein Ring um den Ballführer füllt sich in drei Sekunden, erst gelb, im festen Griff rot
+    this.festGeo = []; for (let k = 1; k <= 24; k++) this.festGeo.push(new THREE.RingGeometry(1.2, 1.5, 48, 1, Math.PI / 2, -k / 24 * Math.PI * 2));
+    this.festRing = ring(1.2, 1.5, 0xffd23a); this.festRing.geometry.dispose(); this.festRing.geometry = this.festGeo[0]; this.festRing.renderOrder = 8;
+    this.festBack = ring(1.2, 1.5, 0x000000); this.festBack.material.opacity = 0.4;
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.32, 4), new THREE.MeshBasicMaterial({ color: 0xffd23a })); this.arrow.rotation.x = Math.PI; this.arrow.visible = false; this.scene.add(this.arrow);
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     this.passLine = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55 })); this.passLine.visible = false; this.passLine.frustumCulled = false; this.scene.add(this.passLine);
@@ -935,6 +939,12 @@ export class Arena {
     } else { this.arrow.visible = this.tag.visible = this.passRing.visible = this.passLine.visible = false; }
     { const sh = tagP && tagP.shot && tagP.shot.human; this.aim.visible = !!sh;
       if (sh) { const a = (view && view.aim) || 0, on = Math.abs(a) > 0.35; this.aim.position.set(X(tagP.team === 0 ? L : 0), 1.15, Z(GC + (on ? Math.sign(a) * 1.05 : 0))); this.aim.material.opacity = on ? 0.95 : 0.4; const sc = 1 + Math.sin(time * 14) * 0.08; this.aim.scale.set(sc, sc, 1); } }
+    { const fh = b.state === 'held' ? S.players[b.holder] : null, fr = this.festRing; let on = false;
+      if (fh && fh.clamp > 0 && fh.clampT > 0.1 && S.phase === 'play') {
+        fr.geometry = this.festGeo[Math.min(23, Math.floor(fh.clampT / 3 * 24))]; fr.position.set(X(fh.x), 0.034, Z(fh.y)); this.festBack.position.set(X(fh.x), 0.03, Z(fh.y));
+        fr.material.color.setHex(fh.clampT >= 1 ? 0xff5a3c : 0xffd23a); on = true;
+      }
+      fr.visible = this.festBack.visible = on; }
     // Herausspielen: Ring unter dem gegnerischen Ballführer. Gelb = in Reichweite, grün pulsierend = Ball ist frei, jetzt zugreifen.
     { const meT = view && view.human[view.me] ? view.me : -1, hs = b.state === 'held' ? S.players[b.holder] : null; let st = 0;
       if (meT >= 0 && hs && hs.team !== meT && !hs.gk && S.phase === 'play') {

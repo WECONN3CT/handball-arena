@@ -61,6 +61,9 @@ h1,h2,h3,p{margin:0}
 #vs.on{animation:vs 3s ease-out both} @keyframes vs{0%{opacity:0;transform:translate(-50%,.6em)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
 #passive{position:absolute;top:3.7em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.74em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
 #passive.on{opacity:1}
+#festbar{position:absolute;top:5.3em;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.6em;background:rgba(8,12,22,.82);border:1px solid var(--edge);padding:.25em .7em;opacity:0;transition:opacity .12s;pointer-events:none}
+#festbar.on{opacity:1} #festbar b{font-family:var(--disp);font-weight:900;font-style:italic;font-size:.95em;letter-spacing:.06em;color:var(--sig)} #festbar.grip b{color:#ff5a3c}
+#festbar i{display:block;width:8.5em;height:.55em;background:rgba(255,255,255,.16)} #festbar u{display:block;height:100%;width:0;background:var(--sig)} #festbar.grip u{background:#ff5a3c}
 #toast{position:absolute;top:5.1em;left:50%;transform:translate(-50%,-.4em);font-family:var(--disp);font-weight:900;font-size:1.2em;letter-spacing:.03em;text-transform:uppercase;background:rgba(6,8,12,.62);padding:.06em .6em;opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #timing{position:absolute;right:calc(9.6em + var(--sr));bottom:8.4em;font-family:var(--disp);font-weight:900;font-style:italic;font-size:1.5em;text-transform:uppercase;opacity:0;text-shadow:0 .08em .4em #000}
@@ -264,6 +267,7 @@ h1,h2,h3,p{margin:0}
     <div id="bug">HARZ</div>
     <div id="vs"><b id="vs-a"></b><i>gegen</i><b id="vs-b"></b></div>
     <div id="passive">ZEITSPIEL DROHT</div>
+    <div id="festbar"><b id="festlab">FESTMACHEN</b><i><u id="festfill"></u></i></div>
     <div id="toast"></div>
     <div id="netwait"></div>
     <div id="pronote"></div>
@@ -335,12 +339,12 @@ h1,h2,h3,p{margin:0}
       <span class="k">Taste</span><span class="k">Im Angriff</span><span class="k">In der Abwehr</span>
       <b>Stick</b><span>Laufen und Pass zielen. Über den Ring hinausziehen sprintet.</span><span>Laufen. Loslassen: Spieler rückt von selbst zurück.</span>
       <b>Pass · Wechsel</b><span>Pass zum markierten Mitspieler. Schon im Anflug gedrückt: Direktpass.</span><span>Tippen: zum Spieler am Ball wechseln. Halten: ein zweiter Abwehrspieler doppelt.</span>
-      <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler deckt den Ballführer, macht ihn eng am Mann zu und schlägt den Ball heraus, sobald er frei ist. Im grünen Moment tippen ist sicherer. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
+      <b>Wurf · Zugriff</b><span>Tippen: Schlagwurf vom Boden, schnell und seitlich am Block vorbei. Der Stick bestimmt Seite und Ecke, der Torwart sieht den Ball spät. Halten: Sprungwurf über den Block, im grünen Bereich loslassen. Mit gutem Moment härter und genauer, vor allem aus der Distanz. Am Kreis wird daraus ein Fallwurf.</span><span>Halten: dein Spieler macht den Ballführer fest. Der Ring um ihn füllt sich: nach einer Sekunde sitzt der Griff (rot), nach drei Sekunden pfeift der Schiedsrichter Freiwurf und der Angriff ist gestoppt. Tippen, wenn der Ring grün pulsiert: Ball herausschlagen. Der Ball springt weg: wer zuerst da ist, hat ihn.</span>
       <b>Legende</b><span>Du steuerst nur deinen eigenen Spieler, die Kamera bleibt nah bei ihm. Deine Mitspieler spielen selbst. Ohne Ball im Angriff: Pass-Taste fordert den Ball, er kommt, sobald der Passweg frei ist.</span><span>In der Abwehr deckst du deinen Bereich. Pass-Taste halten ruft einen zweiten Mann zum Doppeln. Aus Toren, Vorlagen, Ballgewinnen und Fehlern entsteht deine Spielnote.</span>
-      <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
+      <b>Finte · Block</b><span>Täuschschritt, dann Antritt zur Stick-Seite, danach kurz schneller. Direkt vor dem Gegner wird daraus ein Überzieher. Wurf danach antippen: Hüftwurf unter den Armen durch. Wirst du festgemacht, spiel in der ersten Sekunde ab. Sitzt der Griff, reißt dich nur noch die Finte los.</span><span>Arme hoch gegen den Wurf, fängt auch Pässe ab</span>
       <b>Spielzüge</b><span>Kreuzen: mit dem Ball quer auf einen Rückraumspieler zulaufen, er läuft hinter dir vorbei und ist frei. Der ballferne Außen läuft von selbst an den Kreis ein. Nach Ballgewinn sprinten die Außen zum Gegenstoß, nach einem Gegentor geht die schnelle Mitte.</span><span>Deine Mitspieler stehen 6:0 am Kreis, treten zum Ballführer heraus, sichern die Lücke dahinter und decken den Kreisläufer. Du übernimmst den Mann am Ball.</span>
     </div>
-    <p class="fine">Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
+    <p class="fine">Regeln wie in der Halle: Nach der Zeitspiel-Warnung bleiben vier Pässe bis zum Wurf. Das erste Foul eines Spielers gibt Gelb, danach zwei Minuten. Nach einem Freiwurf steht die Abwehr drei Meter weg. Beim Loslassen den Stick nach links oder rechts halten, um die Torecke zu wählen. Hat dein Torwart den Ball, steuerst du ihn: Stick wählt den Mitspieler, Pass wirft ab. Foul gibt es nur beim Zugriff aus dem Lauf von hinten auf einen frei durchgebrochenen Spieler. Dann folgen ein Siebenmeter und zwei Minuten Zeitstrafe: der Spieler steht an der Seitenlinie, sein Team spielt so lange in Unterzahl. Feldspieler werden über das Spiel müde und dann langsamer und ungenauer: im Pausenmenü unter Wechsel kommt ein frischer Spieler von der Bank. Zu zweit an einem Gerät (Teamwahl: Modus): gegenüber sitzend hat jeder seine eigene Steuerfläche an seiner Kante, das Feld liegt in der Draufsicht dazwischen. Mit Tastatur: Spieler 1 WASD, C Pass, V Wurf, B Finte, Umschalt links Sprint; Spieler 2 Pfeile, J, K, L, Umschalt rechts. Controller gehen auch: Stick, A Pass, X Wurf, B Finte, Schultertaste Sprint, Start Pause. Am Rechner: Pfeile oder WASD, J Pass, K Wurf, L Finte, Umschalt Sprint.</p>
     </div>
     <button class="go" id="h-ok">Verstanden</button>
   </section>
@@ -438,6 +442,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=31"></script>
+<script type="module" src="js/main.js?v=32"></script>
 </body>
 </html>
