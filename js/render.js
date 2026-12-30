@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=34';
-import { SIL, SIL_W } from './logo.js?v=34';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=35';
+import { SIL, SIL_W } from './logo.js?v=35';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -194,7 +194,7 @@ class Figure {
     let kh = 0; for (const ch of String(kit.main)) kh = (kh * 31 + ch.charCodeAt(0)) >>> 0;
     this.kit = kit; this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt);
     const w = p.gk ? 1.04 : [0.95, 1.03, 1, 1.03, 0.95, 1.12][p.role], h = p.gk ? 1.04 : p.role === 5 ? 1.03 : (p.role === 0 || p.role === 4) ? 0.96 : 1.02;
-    this.root.scale.set(1.07 * w * lk.wide, 1.07 * h * lk.tall, 1.07 * w * lk.wide);
+    this.root.scale.set(0.985 * w * lk.wide, 1.075 * h * lk.tall, 0.985 * w * lk.wide);
     // Rückennummer und Name
     if (!G.plate) { G.plate = new THREE.PlaneGeometry(0.3, 0.3); G.blob = new THREE.CircleGeometry(0.42, 20); }
     this.plateTex = canvasTex(128, 128, (c) => {
@@ -350,6 +350,11 @@ class Figure {
       else if (p.id % 2) { mix(POSE.clap, 1); const c2 = Math.sin(time * 16 + p.id); T.lsz = -0.25 + 0.3 * c2; T.rsz = 0.25 - 0.3 * c2; T.hipY = 0; }
       else { mix(POSE.cheer, 1); T.hipY = j * 0.13; }
     }
+    // der Kopf folgt dem Ball: die Spieler schauen hin, statt starr geradeaus zu blicken
+    if (!held && !p.shot && !(p.prone > 0) && b.state !== 'dead' && S.phase !== 'goal') {
+      const rel = wrap(Math.atan2(b.y - p.y, b.x - p.x) - p.face);
+      if (Math.abs(rel) < 2.3) T.head += clamp(-rel, -0.95, 0.95) * 0.8;
+    }
     // weich überblenden
     const C = this.c, fast = p.shot || p.armT > 0 || p.dive || p.blockT > 0 || this.land > 0 || p.swipe > 0 || p.prone > 0;
     // gefedert statt linear: Bewegungen schwingen leicht nach, das wirkt weniger steif
@@ -403,7 +408,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=34')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=35')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -417,7 +422,7 @@ function athleteMaterial(kit, p, lk, pat, numTex) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rg; varying vec3 vRest; varying vec3 vRestN; varying float vRg;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vRestN = normal; vRg = rg;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMain, uTrim, uShorts, uSock, uShoe, uHair, uNumCol, uTone; uniform vec4 uOpt; uniform sampler2D uEye, uNum; varying vec3 vRest; varying vec3 vRestN; varying float vRg;')
       .replace('#include <map_fragment>', `
-      vec3 kc = texture2D( map, vMapUv ).rgb * uTone; float kRough = 0.58;
+      vec3 kc = texture2D( map, vMapUv ).rgb * uTone; float kRough = 0.44;
       kc = mix( vec3( dot( kc, vec3( 0.3, 0.59, 0.11 ) ) ), kc, 0.8 );
       vec3 kEye = texture2D( uEye, vMapUv ).rgb;
       float ax = abs( vRest.x ), ky = vRest.y;
@@ -431,7 +436,7 @@ function athleteMaterial(kit, p, lk, pat, numTex) {
         if ( ky > 0.03 && ky < 0.085 && abs( vRestN.x ) > 0.55 && abs( vRest.z + 0.02 + ( ky - 0.03 ) * 0.9 ) < 0.016 ) kc = acc;
         if ( ky > 0.118 ) kc = dk;
       }
-      else if ( vRg > 1.5 ) { kc = uHair * 0.7; kRough = 0.8; }
+      else if ( vRg > 1.5 ) { kc = uHair * ( 0.55 + 0.45 * smoothstep( -0.2, 0.9, vRestN.y ) ); kRough = 0.62; }
       else if ( vRg > 0.5 ) { kc = kEye; kRough = 0.3; }
       else if ( ax < 0.34 && ky < ${f(K.waistY)} ) {
         if ( ky < ${f(K.sockY)} ) { kc = ky > ${f(K.sockY - 0.028)} ? vec3( 0.86 ) : uSock; kRough = 0.85; }
@@ -455,7 +460,12 @@ function athleteMaterial(kit, p, lk, pat, numTex) {
           else if ( uOpt.z > 0.5 && vRest.x < 0.0 ) { kc = dk; kRough = 0.7; }
         }
       }
+      // Tiefe: Flächen, die nach unten zeigen (unter Kinn, Armen, Trikotsaum), liegen im Schatten. Stoff ist oben an Brust und Schultern heller.
+      kc *= mix( 0.66, 1.0, smoothstep( -0.8, 0.2, vRestN.y ) );
+      if ( kRough > 0.75 && vRg < 0.5 ) kc *= 0.9 + 0.12 * smoothstep( 0.95, 1.5, ky );
       diffuseColor.rgb = kc;`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      { float rim = pow( 1.0 - saturate( dot( normalize( vViewPosition ), normal ) ), 3.2 ); gl_FragColor.rgb += rim * vec3( 0.11, 0.13, 0.18 ); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = kRough;');
   };
   m.customProgramCacheKey = () => 'athlete';
@@ -1091,7 +1101,7 @@ export class Arena {
         q.f.update(S, p, dt, time, 0);
       });
     } catch (e) { for (const q of this.refs) this.players.remove(q.f.root); this.refs = []; }
-    if (this.cubeScore !== S.score[0] * 100 + S.score[1]) this.drawCube(S);
+    if (S.score && S.teams && this.cubeScore !== S.score[0] * 100 + S.score[1]) this.drawCube(S);   // Wiederholungen liefern nur Spieler und Ball, keinen Spielstand
     if (this.ribbon) this.ribbon.offset.x += dt * 0.02;
     // Ball: fliegt er, kommt die Lage aus der Spiellogik. Wird er gehalten, liegt er in der Wurfhand der Figur.
     const bh = b.state === 'held' ? S.players[b.holder] : b;

@@ -1,13 +1,13 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=34';
-import { Arena, athleteReady } from './render.js?v=34';
-import { emblem } from './logo.js?v=34';
-import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=34';
-import { createInput } from './input.js?v=34';
-import { audio } from './audio.js?v=34';
-import * as K from './career.js?v=34';
-import * as WMX from './wm.js?v=34';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=34';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=35';
+import { Arena, athleteReady } from './render.js?v=35';
+import { emblem } from './logo.js?v=35';
+import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=35';
+import { createInput } from './input.js?v=35';
+import { audio } from './audio.js?v=35';
+import * as K from './career.js?v=35';
+import * as WMX from './wm.js?v=35';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=35';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
