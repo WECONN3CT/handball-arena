@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=33';
-import { SIL, SIL_W } from './logo.js?v=33';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=34';
+import { SIL, SIL_W } from './logo.js?v=34';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=33')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=34')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -602,7 +602,7 @@ export class Arena {
     mark(0);                                   // alle Lichter
     this.buildCourt(); let n0 = sc.children.length;
     this.buildGoals(); this.buildBoards(); mark(n0); n0 = sc.children.length;
-    this.buildStands(); this.buildSideline(); n0 = sc.children.length;
+    this.buildStands(); this.buildSideline(); this.buildCube(); n0 = sc.children.length;
     this.buildRig(); n0 = sc.children.length;      // die Scheinwerfer spiegeln sich nicht: ihr Schein würde den Boden vorn ausbleichen
     this.buildBall(); mark(n0);
     this.buildMarkers();
@@ -618,7 +618,7 @@ export class Arena {
       c.fillStyle = '#0f1d38'; c.fillRect(cx - m(22.4), cy - m(11.3), m(44.8), m(22.6));
       for (const sgn of [-1, 1]) { const g0 = c.createLinearGradient(0, cy + sgn * m(11.3), 0, cy + sgn * m(9.9)); g0.addColorStop(0, 'rgba(150,190,255,.26)'); g0.addColorStop(1, 'rgba(150,190,255,0)'); c.fillStyle = g0; c.fillRect(cx - m(22.4), cy + (sgn > 0 ? m(9.9) : -m(11.3)), m(44.8), m(1.4)); }
       // Spielfläche: kräftiges Hallenblau, zur Mitte heller, mit Lichtschein der Scheinwerfer
-      const g = c.createLinearGradient(cx - m(20), 0, cx + m(20), 0); g.addColorStop(0, '#163f82'); g.addColorStop(0.5, '#2260b8'); g.addColorStop(1, '#163f82');
+      const g = c.createLinearGradient(cx - m(20), 0, cx + m(20), 0); g.addColorStop(0, '#1b4f9e'); g.addColorStop(0.5, '#2b72cc'); g.addColorStop(1, '#1b4f9e');
       c.fillStyle = g; c.fillRect(cx - m(20), cy - m(10), m(40), m(20));
       const gl = c.createRadialGradient(cx, cy - m(2), m(2), cx, cy, m(21)); gl.addColorStop(0, 'rgba(255,255,255,.13)'); gl.addColorStop(0.6, 'rgba(255,255,255,.03)'); gl.addColorStop(1, 'rgba(0,0,20,.22)');
       c.fillStyle = gl; c.fillRect(cx - m(20), cy - m(10), m(40), m(20));
@@ -632,6 +632,19 @@ export class Arena {
       c.font = '800 34px "Arial Narrow", Arial, sans-serif'; c.globalAlpha = 0.15;
       for (const sgn of [-1, 1]) c.fillText('H A N D B A L L', cx + sgn * m(6.3), cy + sgn * m(5.6) + 92);
       c.restore();
+      // Bodenaufkleber: erfundene Sponsoren und WECONN3CT, so gedreht, dass man sie aus der Spielkamera lesen kann
+      const decal = (xm, ym, wm, hm, bg, fg, text, grad) => {
+        c.save(); c.translate(cx + m(xm), cy + m(ym)); c.rotate(xm > 0 ? Math.PI / 2 : -Math.PI / 2);
+        c.globalAlpha = 0.92; c.fillStyle = bg; c.fillRect(-m(wm) / 2, -m(hm) / 2, m(wm), m(hm)); c.globalAlpha = 1;
+        if (grad) { const gg = c.createLinearGradient(-m(wm) / 2, 0, m(wm) / 2, 0); gg.addColorStop(0, '#2b3f8f'); gg.addColorStop(0.5, '#7a4fd0'); gg.addColorStop(1, '#3f6fd8'); c.fillStyle = gg; c.font = '300 ' + Math.round(m(hm) * 0.78) + 'px "Helvetica Neue", "Segoe UI", Arial, sans-serif'; }
+        else { c.fillStyle = fg; c.font = '900 italic ' + Math.round(m(hm) * 0.7) + 'px "Arial Narrow", Arial, sans-serif'; }
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, m(hm) * 0.04, m(wm) * 0.9); c.restore();
+      };
+      for (const sgn of [-1, 1]) {
+        decal(sgn * 16.2, 0, 4.4, 0.85, '#c8102e', '#ffffff', 'TORHUNGER');
+        decal(sgn * 9.4, -sgn * 6.6, 4.6, 0.9, '#ffffff', '#123a8a', 'WE \u221e NN3CT', true);
+        decal(sgn * 3.4, -sgn * 7.4, 4.0, 0.8, '#ffd23a', '#111318', 'KLEBSTARK');
+      }
       const crease = (gx, dir, r) => {
         c.beginPath();
         c.moveTo(gx, cy - m(1.5) - m(r));
@@ -742,7 +755,7 @@ export class Arena {
     wcApply(null);
     if (typeof Image !== 'undefined') {
       const tryLoad = (list) => { if (!list.length) return; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { wcApply(im); } catch (e) { } }; im.onerror = () => tryLoad(list.slice(1)); im.src = list[0]; };
-      tryLoad(['img/weconn3ct.png', 'https://www.weconn3ct.de/assets/logo.png']);
+      tryLoad(['https://www.weconn3ct.de/assets/logo.png']);
     }
     const mk = (len, x, z, ry, rep) => {
       const t = tex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.x = rep;
@@ -758,16 +771,35 @@ export class Arena {
 
   buildStands() {
     const seats = [];
+    const aisle = v => Math.abs(((v + 24 + 96) % 9.6) - 4.8) < 0.55;      // alle 9,6 m ein Treppenaufgang
     const add = (x, y, z) => seats.push([x, y, z]);
-    for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) add(x + (i % 2) * 0.32, 1.25 + i * 0.56, -13 - i * 0.82);
+    for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) if (!aisle(x)) add(x + (i % 2) * 0.32, 1.25 + i * 0.56, -13 - i * 0.82);
+    for (let i = 0; i < 6; i++) for (let x = -26; x <= 26; x += 0.8) if (!aisle(x)) add(x + (i % 2) * 0.4, 10.2 + i * 0.62, -25.2 - i * 0.9);   // Oberrang
     for (const d of [-1, 1]) for (let i = 0; i < 11; i++) for (let z = -11.5; z <= 13; z += 0.64) add(d * (24.2 + i * 0.82), 1.25 + i * 0.56, z + (i % 2) * 0.32);
     const slab = new THREE.MeshStandardMaterial({ color: 0x11141b, roughness: 0.95 });
     const s1 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.4, 14), slab); s1.position.set(0, 4.0, -18.4); s1.rotation.x = 0.6; this.scene.add(s1);
     const s2 = new THREE.Mesh(new THREE.BoxGeometry(54, 0.4, 14), slab); s2.position.set(0, 4.0, 18.4); s2.rotation.x = -0.6; this.scene.add(s2); this.nearObjs.push(s2);
-    const wall2 = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall2.position.set(0, 12, 25.5); this.scene.add(wall2); this.nearObjs.push(wall2);
-    const nearSeats = []; for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) nearSeats.push([x + (i % 2) * 0.32, 1.25 + i * 0.56, 13 + i * 0.82]);
+    const wall2 = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall2.position.set(0, 12, 33.5); this.scene.add(wall2); this.nearObjs.push(wall2);
+    const nearSeats = []; for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) if (!aisle(x)) nearSeats.push([x + (i % 2) * 0.32, 1.25 + i * 0.56, 13 + i * 0.82]);
+    for (let i = 0; i < 6; i++) for (let x = -26; x <= 26; x += 0.8) if (!aisle(x)) nearSeats.push([x + (i % 2) * 0.4, 10.2 + i * 0.62, 25.2 + i * 0.9]);
     for (const d of [-1, 1]) { const s = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 30), slab); s.position.set(d * 28.6, 3.5, 0.8); s.rotation.z = d * 0.6; this.scene.add(s); }
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall.position.set(0, 12, -25.5); this.scene.add(wall);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall.position.set(0, 12, -33.5); this.scene.add(wall);
+    // Oberrang: Betonstufen, Brüstung mit Leuchtband, darunter der dunkle Umgang
+    const ribbon = canvasTex(1024, 32, (c) => { c.fillStyle = '#0b1020'; c.fillRect(0, 0, 1024, 32); c.font = '900 italic 22px "Arial Narrow", Arial, sans-serif'; c.textBaseline = 'middle'; c.fillStyle = '#ffd23a'; for (let i = 0; i < 4; i++) { c.fillText(NAME + ' HANDBALL', i * 256 + 14, 17); c.fillStyle = i % 2 ? '#ffd23a' : '#9fc0ff'; } });
+    ribbon.wrapS = THREE.RepeatWrapping; ribbon.repeat.x = 3; this.ribbon = ribbon;
+    for (const d of [-1, 1]) {
+      const up = new THREE.Mesh(new THREE.BoxGeometry(56, 0.4, 7.4), slab); up.position.set(0, 11.2, d * 27.6); up.rotation.x = d * -0.6; this.scene.add(up);
+      const fas = new THREE.Mesh(new THREE.BoxGeometry(56, 1.1, 0.3), new THREE.MeshStandardMaterial({ color: 0x0b0e15, roughness: 0.8 })); fas.position.set(0, 9.2, d * 24.3); this.scene.add(fas);
+      const led = new THREE.Mesh(new THREE.PlaneGeometry(56, 0.55), new THREE.MeshBasicMaterial({ map: ribbon })); led.position.set(0, 9.25, d * 24.14); if (d > 0) led.rotation.y = Math.PI; this.scene.add(led);
+      const gap = new THREE.Mesh(new THREE.BoxGeometry(56, 1.2, 0.3), new THREE.MeshBasicMaterial({ color: 0x030406 })); gap.position.set(0, 8.3, d * 24.6); this.scene.add(gap);
+      if (d > 0) this.nearObjs.push(up, fas, led, gap);
+      // blaue Bande zwischen LED-Bande und erster Reihe
+      const hb = new THREE.Mesh(new THREE.BoxGeometry(46, 1.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x1b4fa0, roughness: 0.85 })); hb.position.set(0, 0.6, d * 12.25); this.scene.add(hb); if (d > 0) this.nearObjs.push(hb);
+      const he = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 24.6), new THREE.MeshStandardMaterial({ color: 0x1b4fa0, roughness: 0.85 })); he.position.set(d * 23.4, 0.6, 0); this.scene.add(he);
+    }
+    // Treppen in den Aufgängen
+    const stairM = new THREE.MeshLambertMaterial({ color: 0x2a3142 });
+    for (let x = -24 + 4.8; x <= 24; x += 9.6) for (const d of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 12.6), stairM); st.position.set(x, 4.35, d * 18.0); st.rotation.x = d * -0.6; this.scene.add(st); if (d > 0) this.nearObjs.push(st); }
     // wenige Dreiecke je Zuschauer: auf die Entfernung sieht man den Unterschied nicht, auf dem Handy zählt jeder
     const body = new THREE.CapsuleGeometry(0.2, 0.3, 1, 5); body.scale(1.22, 1, 0.74);
     const head = new THREE.SphereGeometry(0.118, 5, 3), hair = new THREE.SphereGeometry(0.128, 5, 2, 0, Math.PI * 2, 0, Math.PI * 0.52);
@@ -799,6 +831,32 @@ export class Arena {
     for (let i = 0; i < 13; i++) { rows.push([49.5, 0, 1.0 + i * 0.56, -13.22 - i * 0.82, 0]); rows.push([49.5, 0, 1.0 + i * 0.56, 13.22 + i * 0.82, 1]); }
     for (const d of [-1, 1]) for (let i = 0; i < 11; i++) rows.push([25, d * (24.42 + i * 0.82), 1.0 + i * 0.56, 0.75, 2]);
     for (const w of rows) { const m = new THREE.Mesh(new THREE.BoxGeometry(w[4] === 2 ? 0.08 : w[0], 0.5, w[4] === 2 ? w[0] : 0.08), sm); m.position.set(w[4] === 2 ? w[1] : 0, w[2], w[4] === 2 ? w[3] : w[3]); this.scene.add(m); if (w[4] === 1) this.nearObjs.push(m); }
+  }
+
+  // Videowürfel unter dem Dach: vier Seiten mit Spielstand
+  buildCube() {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; this.cubeCv = cv;
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; this.cubeTex = t;
+    const g = new THREE.Group(); g.position.set(0, 13.4, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 5.2), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6 })); g.add(body);
+    const sm = new THREE.MeshBasicMaterial({ map: t });
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 2.5), sm); const a = i * Math.PI / 2; s.position.set(Math.sin(a) * 2.62, 0, Math.cos(a) * 2.62); s.rotation.y = a; g.add(s); }
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 5.6), new THREE.MeshBasicMaterial({ color: 0xffd23a })); ring.position.y = -1.65; g.add(ring);
+    for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.2, 0.06), new THREE.MeshBasicMaterial({ color: 0x20242c })); w.position.set(x, 3.1, z); g.add(w); }
+    this.scene.add(g); this.drawCube(null);
+  }
+  drawCube(S) {
+    const c = this.cubeCv.getContext('2d'); c.fillStyle = '#0a0e17'; c.fillRect(0, 0, 512, 256);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (!S) { c.fillStyle = '#ffd23a'; c.font = '900 italic 110px "Arial Narrow", Arial, sans-serif'; c.fillText(NAME, 256, 132); }
+    else {
+      const k = this.kits || [{ main: '#ffffff' }, { main: '#ffffff' }];
+      c.fillStyle = k[0].main; c.fillRect(0, 0, 256, 14); c.fillStyle = k[1].main; c.fillRect(256, 0, 256, 14);
+      c.fillStyle = '#ffffff'; c.font = '800 54px "Arial Narrow", Arial, sans-serif'; c.fillText(S.teams[0].abbr, 128, 62); c.fillText(S.teams[1].abbr, 384, 62);
+      c.font = '900 150px "Arial Narrow", Arial, sans-serif'; c.fillText(String(S.score[0]), 128, 172); c.fillText(String(S.score[1]), 384, 172);
+      c.fillStyle = '#ffd23a'; c.fillRect(252, 96, 8, 150);
+    }
+    this.cubeTex.needsUpdate = true; this.cubeScore = S ? S.score[0] * 100 + S.score[1] : -1;
   }
 
   // Leben am Spielfeldrand: Auswechselbänke mit Spielern in Vereinsfarben, Trainer, Kampfgericht und Fotografen hinter den Toren
@@ -978,6 +1036,7 @@ export class Arena {
   setMatch(S, kits, keep) {
     this.lastS = S;
     for (const f of this.figs) { this.players.remove(f.root); this.scene.remove(f.blob); f.dispose(); }
+    for (const q of this.refs || []) { this.players.remove(q.f.root); q.f.dispose(); }
     if (!keep) this.defK = 0;
     this.figs = [];
     const gkCols = ['#c6f432', '#ff7a1a', '#19d3ff', '#ff3ea5'];
@@ -988,7 +1047,15 @@ export class Arena {
       const kit = p.gk ? { main: gk[p.team], trim: '#14161b', num: '#14161b', pants: '#14161b' } : kits[p.team];
       const f = ATH ? new Athlete(kit, p) : new Figure(kit, p); this.figs.push(f); this.players.add(f.root); f.root.traverse(o => o.layers.enable(1)); this.scene.add(f.blob);
     }
-    this.kits = kits; this.colorCrowd(kits[0].main, kits[1].main); this.dressBench(kits[0].main, kits[1].main, kits[0].trim || '#222222', kits[1].trim || '#222222');
+    this.refs = [];
+    try {
+      const rk = { main: '#17191f', trim: '#ffd23a', num: '#17191f', pants: '#17191f' };
+      for (let i = 0; i < 2; i++) {
+        const rp = Object.assign({}, S.players[2 + i], { id: 90 + i, team: 2, role: 2, gk: false, name: '', num: '', x: 20, y: i ? 4 : 16.8, vx: 0, vy: 0, face: 0, out: 0, shot: null, jumpT: 0, h: 0, stun: 0, clamp: 0, clinch: 0, drib: false, open: false, prone: 0, blockT: 0, feint: 0, lunge: 0, swipe: 0, armT: -1 });
+        const f = ATH ? new Athlete(rk, rp) : new Figure(rk, rp); this.players.add(f.root); f.root.traverse(o => o.layers.enable(1)); this.refs.push({ f, p: rp });
+      }
+    } catch (e) { this.refs = []; }
+    this.kits = kits; this.drawCube(S); this.colorCrowd(kits[0].main, kits[1].main); this.dressBench(kits[0].main, kits[1].main, kits[0].trim || '#222222', kits[1].trim || '#222222');
     if (!keep) { this.camX = 0; this.camZ = 0; this.yaw = this.iyaw = S.poss === 0 ? 0 : Math.PI; this.hist.length = 0; this.tagId = -1; }
   }
 
@@ -1015,6 +1082,17 @@ export class Arena {
     ext = ext || 0;
     this.time += dt; const time = this.time, b = S.ball;
     for (let i = 0; i < S.players.length; i++) { const f = this.figs[i]; f.update(S, S.players[i], dt, time, ext); f.blob.visible = !this.shadows; }
+    if (this.refs && this.refs.length) try {
+      const dir = S.poss === 0 ? 1 : -1, sb = S.ball, tg = [[clamp(sb.x - dir * 9, 3, 37), 16.9], [S.poss === 0 ? 40.55 : -0.55, 5.4]];
+      this.refs.forEach((q, i) => {
+        const p = q.p, dx = tg[i][0] - p.x, dy = tg[i][1] - p.y, d = Math.hypot(dx, dy), sp = Math.min(5.4, d * 2.2);
+        p.vx = d > 0.08 ? dx / d * sp : 0; p.vy = d > 0.08 ? dy / d * sp : 0; if (dt > 0) { p.x += p.vx * dt; p.y += p.vy * dt; }
+        const ta = d > 1 ? Math.atan2(p.vy, p.vx) : Math.atan2(sb.y - p.y, sb.x - p.x); p.face += wrap(ta - p.face) * Math.min(1, Math.max(dt, 0) * 8);
+        q.f.update(S, p, dt, time, 0);
+      });
+    } catch (e) { for (const q of this.refs) this.players.remove(q.f.root); this.refs = []; }
+    if (this.cubeScore !== S.score[0] * 100 + S.score[1]) this.drawCube(S);
+    if (this.ribbon) this.ribbon.offset.x += dt * 0.02;
     // Ball: fliegt er, kommt die Lage aus der Spiellogik. Wird er gehalten, liegt er in der Wurfhand der Figur.
     const bh = b.state === 'held' ? S.players[b.holder] : b;
     const bx = X(b.x + bh.vx * ext), bz = Z(b.y + bh.vy * ext);
