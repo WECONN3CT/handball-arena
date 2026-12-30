@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=32';
-import { SIL, SIL_W } from './logo.js?v=32';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=33';
+import { SIL, SIL_W } from './logo.js?v=33';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -403,7 +403,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=32')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=33')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -577,7 +577,7 @@ export class Arena {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2); r.setPixelRatio(this.pr);
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
     // auf Handys eine kleinere Schattenkarte und einfachere Filterung, damit es flüssig bleibt
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; this.touch = touch;
     r.shadowMap.enabled = true; r.shadowMap.type = touch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; this.shadows = true;
@@ -586,15 +586,26 @@ export class Arena {
     this.cam = new THREE.PerspectiveCamera(30, 2, 0.5, 200);
     this.side = 1; this.camX = 0; this.camZ = 0; this.yaw = 0; this.iyaw = 0; this.defK = 0; this.shotK = 0; this.intro = 0; this.fx = 0; this.fz = -1; this.shake = 0; this.time = 0; this.figs = []; this.cheer = 0; this.slow = 0; this.frames = 0;
     athleteReady.then(A => { if (A && this.lastS && this.kits) this.setMatch(this.lastS, this.kits, true); });
-    sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2030, 1.7));
-    const d1 = new THREE.DirectionalLight(0xffffff, 2.3); d1.position.set(6, 30, 12); sc.add(d1);
+    sc.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a2030, 1.35));
+    const d1 = new THREE.DirectionalLight(0xfff6ea, 2.75); d1.position.set(6, 30, 12); sc.add(d1);
     d1.castShadow = true; d1.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); d1.shadow.bias = -0.0006; d1.shadow.normalBias = 0.02; d1.shadow.radius = 3;
     { const c = d1.shadow.camera; c.left = -24; c.right = 24; c.top = 14; c.bottom = -14; c.near = 5; c.far = 60; c.updateProjectionMatrix(); }
     this.sun = d1;
     const d2 = new THREE.DirectionalLight(0xbcd0ff, 1.1); d2.position.set(-14, 22, -16); sc.add(d2);
     // Kantenlicht von beiden Stirnseiten: hebt die Umrisse der Spieler vom dunklen Boden ab
     for (const sx of [1, -1]) { const rim = new THREE.DirectionalLight(0xd8e6ff, 0.5); rim.position.set(sx * 26, 17, 0); sc.add(rim); }
-    this.buildCourt(); this.buildGoals(); this.buildBoards(); this.buildStands(); this.buildRig(); this.buildBall(); this.buildMarkers();
+    // Glänzender Hallenboden: Spieler, Ball, Tore, Banden und Scheinwerfer spiegeln sich. Dafür wird die Szene ein zweites Mal von unten
+    // in ein kleines Bild gezeichnet (nur Ebene 1) und im Bodenmaterial nach Blickwinkel eingeblendet.
+    this.reflOn = true; this.reflRT = new THREE.WebGLRenderTarget(640, 320); this.reflCam = new THREE.PerspectiveCamera(); this.reflCam.layers.set(1);
+    this.reflU = { tRefl: { value: this.reflRT.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uRefl: { value: 1 } }; this._rv = new THREE.Vector3(); this._rs = new THREE.Vector2();
+    const mark = (from) => { for (let i = from; i < sc.children.length; i++) sc.children[i].traverse(o => o.layers.enable(1)); };
+    mark(0);                                   // alle Lichter
+    this.buildCourt(); let n0 = sc.children.length;
+    this.buildGoals(); this.buildBoards(); mark(n0); n0 = sc.children.length;
+    this.buildStands(); this.buildSideline(); n0 = sc.children.length;
+    this.buildRig(); n0 = sc.children.length;      // die Scheinwerfer spiegeln sich nicht: ihr Schein würde den Boden vorn ausbleichen
+    this.buildBall(); mark(n0);
+    this.buildMarkers();
     this.players = new THREE.Group(); sc.add(this.players);
   }
 
@@ -648,7 +659,19 @@ export class Arena {
       // Wechselzonen an der Seitenlinie
       c.fillStyle = '#fff'; for (const sgn of [-1, 1]) c.fillRect(cx + sgn * m(4.5) - 1.6, cy + m(10) - m(0.15), 3.2, m(0.3));
     });
-    const court = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.08 }));
+    const cmat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.08 });
+    cmat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.reflU);
+      sh.fragmentShader = 'uniform sampler2D tRefl; uniform vec2 uRes; uniform float uRefl;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        if (uRefl > 0.0) {
+          vec2 suv = gl_FragCoord.xy / uRes; suv.y = 1.0 - suv.y;
+          vec2 px = vec2(2.2, 4.0) / uRes;
+          vec3 rf = texture2D(tRefl, suv).rgb * 0.36 + (texture2D(tRefl, suv + vec2(px.x, 0.0)).rgb + texture2D(tRefl, suv - vec2(px.x, 0.0)).rgb + texture2D(tRefl, suv + vec2(0.0, px.y)).rgb + texture2D(tRefl, suv - vec2(0.0, px.y)).rgb) * 0.16;
+          float fr = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.2);
+          gl_FragColor.rgb += rf * uRefl * (0.12 + 0.7 * fr);
+        }`);
+    };
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), cmat);
     court.rotation.x = -Math.PI / 2; court.receiveShadow = true; this.scene.add(court); this.court = court;
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(140, 110), new THREE.MeshStandardMaterial({ color: 0x0c0f15, roughness: 0.9 }));
     outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; this.scene.add(outer);
@@ -694,11 +717,40 @@ export class Arena {
       ads.forEach((a, i) => { c.fillStyle = a[1]; c.fillRect(i * 256, 0, 256, 64); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(i * 256 + 254, 0, 2, 64); c.fillStyle = a[2]; c.fillText(a[0], i * 256 + 128, 34, 232); });
     });
     tex.wrapS = THREE.RepeatWrapping; this.boardTex = tex;
+    // WECONN3CT: eigenes Feld in der Bande (statt eines erfundenen Sponsors) und alle halbe Minute die ganze Bande als Banner.
+    // Gezeichnet wird zuerst die nachgebaute Wortmarke. Liegt das echte Logo als Datei vor (img/weconn3ct.png) oder lässt es sich von der
+    // Firmenseite laden, ersetzt es die Zeichnung.
+    const wcDraw = (c, x, w, h, img) => {
+      c.fillStyle = '#ffffff'; c.fillRect(x, 0, w, h);
+      if (img) { const s = Math.min((w - 20) / img.width, (h - 14) / img.height); c.drawImage(img, x + (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); return; }
+      const g = c.createLinearGradient(x + w * 0.2, 0, x + w * 0.8, 0); g.addColorStop(0, '#2b3f8f'); g.addColorStop(0.45, '#7a4fd0'); g.addColorStop(1, '#3f6fd8');
+      c.fillStyle = g; c.strokeStyle = g; c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = '300 42px "Helvetica Neue", "Segoe UI", Arial, sans-serif';
+      const parts = ['W', 'E', '\u221e', 'N', 'N', '3', 'C', 'T'], gap = 7; let tw = 0; const ws = parts.map(p => { const v = p === '\u221e' ? 56 : c.measureText(p).width; tw += v + gap; return v; });
+      let px = x + (w - tw + gap) / 2;
+      parts.forEach((p, i) => {
+        if (p === '\u221e') { const cx = px + 28, cy = h / 2 + 1, a = 26; c.lineWidth = 3.6; c.beginPath(); for (let k = 0; k <= 64; k++) { const t = k / 64 * Math.PI * 2, d = 1 + Math.sin(t) * Math.sin(t), X = cx + a * Math.cos(t) / d, Y = cy + a * 1.25 * Math.sin(t) * Math.cos(t) / d; if (k) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.stroke(); }
+        else c.fillText(p, px, h / 2 + 2);
+        px += ws[i] + gap;
+      });
+    };
+    const wcTex = canvasTex(1024, 64, (c) => { for (let i = 0; i < 4; i++) wcDraw(c, i * 256, 256, 64, null); });
+    wcTex.wrapS = THREE.RepeatWrapping; this.boardMats = [];
+    const wcApply = (img) => {
+      const c = tex.image.getContext('2d'); wcDraw(c, 7 * 256, 256, 64, img); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(7 * 256 + 254, 0, 2, 64); tex.needsUpdate = true; for (const t of this.boards || []) t.needsUpdate = true;
+      const c2 = wcTex.image.getContext('2d'); for (let i = 0; i < 4; i++) wcDraw(c2, i * 256, 256, 64, img); wcTex.needsUpdate = true; for (const b of this.boardMats) b.wc.needsUpdate = true;
+    };
+    wcApply(null);
+    if (typeof Image !== 'undefined') {
+      const tryLoad = (list) => { if (!list.length) return; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { wcApply(im); } catch (e) { } }; im.onerror = () => tryLoad(list.slice(1)); im.src = list[0]; };
+      tryLoad(['img/weconn3ct.png', 'https://www.weconn3ct.de/assets/logo.png']);
+    }
     const mk = (len, x, z, ry, rep) => {
       const t = tex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.x = rep;
       const mats = [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshStandardMaterial({ color: 0x0a0c11 }));
       const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.95, 0.14), mats); m.position.set(x, 0.475, z); m.rotation.y = ry; this.scene.add(m);
-      (this.boards = this.boards || []).push(t); return m;
+      (this.boards = this.boards || []).push(t);
+      const wc = wcTex.clone(); wc.needsUpdate = true; wc.wrapS = THREE.RepeatWrapping; wc.repeat.x = rep * 1.5; this.boardMats.push({ mat: mats[4], t, wc });
+      return m;
     };
     mk(45, 0, -11.45, 0, 1.4); mk(22.9, -22.5, 0, Math.PI / 2, 0.7); mk(22.9, 22.5, 0, -Math.PI / 2, 0.7);
     this.nearObjs = [mk(45, 0, 11.45, Math.PI, 1.4)];
@@ -716,8 +768,11 @@ export class Arena {
     const nearSeats = []; for (let i = 0; i < 13; i++) for (let x = -24; x <= 24; x += 0.64) nearSeats.push([x + (i % 2) * 0.32, 1.25 + i * 0.56, 13 + i * 0.82]);
     for (const d of [-1, 1]) { const s = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 30), slab); s.position.set(d * 28.6, 3.5, 0.8); s.rotation.z = d * 0.6; this.scene.add(s); }
     const wall = new THREE.Mesh(new THREE.BoxGeometry(90, 16, 0.5), new THREE.MeshStandardMaterial({ color: 0x0a0c11, roughness: 1 })); wall.position.set(0, 12, -25.5); this.scene.add(wall);
-    const body = new THREE.BoxGeometry(0.46, 0.62, 0.3), head = new THREE.SphereGeometry(0.135, 6, 5);
-    const bm = new THREE.MeshLambertMaterial({ color: 0x8d94a3 }), hm = new THREE.MeshLambertMaterial({ color: 0xa9a9a9 });
+    // wenige Dreiecke je Zuschauer: auf die Entfernung sieht man den Unterschied nicht, auf dem Handy zählt jeder
+    const body = new THREE.CapsuleGeometry(0.2, 0.3, 1, 5); body.scale(1.22, 1, 0.74);
+    const head = new THREE.SphereGeometry(0.118, 5, 3), hair = new THREE.SphereGeometry(0.128, 5, 2, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const bm = new THREE.MeshLambertMaterial({ color: 0x8d94a3 }), hm = new THREE.MeshLambertMaterial({ color: 0xa9a9a9 }), am = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const hairs = [0x1a1512, 0x2b1d14, 0x4a3320, 0x6b4a2a, 0xb08a4e, 0x8a8a8a, 0x111111, 0x3a2a22];
     const cloth = [0x2a3a5e, 0x40485a, 0x6b7280, 0x8a2f3a, 0x1f2937, 0xb9c2d0, 0x35506b, 0x574b3f, 0x1d4d3a];
     const skin = [0xe6c1a4, 0xc99873, 0x9a6b4c, 0xf0d2bb];
     this.crowd = [];
@@ -725,16 +780,78 @@ export class Arena {
     for (const s of seats) groups[(Math.random() * 3) | 0].push(s);
     const o = new THREE.Object3D(), col = new THREE.Color();
     for (const gp of groups) {
-      const bi = new THREE.InstancedMesh(body, bm, gp.length), hi = new THREE.InstancedMesh(head, hm, gp.length);
+      const bi = new THREE.InstancedMesh(body, bm, gp.length), hi = new THREE.InstancedMesh(head, hm, gp.length), ai = new THREE.InstancedMesh(hair, am, gp.length);
       gp.forEach((s, i) => {
-        o.position.set(s[0], s[1], s[2]); o.rotation.set(0, 0, 0); o.updateMatrix(); bi.setMatrixAt(i, o.matrix);
-        o.position.set(s[0], s[1] + 0.46, s[2]); o.updateMatrix(); hi.setMatrixAt(i, o.matrix);
-        bi.setColorAt(i, col.setHex(cloth[(Math.random() * cloth.length) | 0])); hi.setColorAt(i, col.setHex(skin[(Math.random() * skin.length) | 0]));
+        // das Licht liegt auf dem Spielfeld: die oberen Reihen stehen im Halbdunkel
+        const dim = clamp(0.86 - (s[1] - 1.25) * 0.072, 0.34, 0.86), sz = 0.92 + Math.random() * 0.16, lean = (Math.random() - 0.5) * 0.16;
+        o.scale.set(sz, sz, sz); o.rotation.set(0, 0, lean);
+        o.position.set(s[0], s[1] + 0.02, s[2]); o.updateMatrix(); bi.setMatrixAt(i, o.matrix);
+        o.position.set(s[0] - lean * 0.4, s[1] + 0.47 * sz, s[2]); o.updateMatrix(); hi.setMatrixAt(i, o.matrix); ai.setMatrixAt(i, o.matrix);
+        bi.setColorAt(i, col.setHex(cloth[(Math.random() * cloth.length) | 0]).multiplyScalar(dim)); hi.setColorAt(i, col.setHex(skin[(Math.random() * skin.length) | 0]).multiplyScalar(dim));
+        ai.setColorAt(i, col.setHex(hairs[(Math.random() * hairs.length) | 0]).multiplyScalar(dim));
       });
-      bi.userData.seats = gp; this.scene.add(bi); this.scene.add(hi);
-      this.crowd.push({ bi, hi, ph: Math.random() * 6 }); if (gp === nearSeats) this.nearObjs.push(bi, hi);
+      o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0);
+      bi.userData.seats = gp; this.scene.add(bi); this.scene.add(hi); this.scene.add(ai);
+      this.crowd.push({ bi, hi, ai, ph: Math.random() * 6 }); if (gp === nearSeats) this.nearObjs.push(bi, hi, ai);
     }
     this.fanMat = bm;
+    const sm = new THREE.MeshLambertMaterial({ color: 0x1b2333 }), rows = [];
+    for (let i = 0; i < 13; i++) { rows.push([49.5, 0, 1.0 + i * 0.56, -13.22 - i * 0.82, 0]); rows.push([49.5, 0, 1.0 + i * 0.56, 13.22 + i * 0.82, 1]); }
+    for (const d of [-1, 1]) for (let i = 0; i < 11; i++) rows.push([25, d * (24.42 + i * 0.82), 1.0 + i * 0.56, 0.75, 2]);
+    for (const w of rows) { const m = new THREE.Mesh(new THREE.BoxGeometry(w[4] === 2 ? 0.08 : w[0], 0.5, w[4] === 2 ? w[0] : 0.08), sm); m.position.set(w[4] === 2 ? w[1] : 0, w[2], w[4] === 2 ? w[3] : w[3]); this.scene.add(m); if (w[4] === 1) this.nearObjs.push(m); }
+  }
+
+  // Leben am Spielfeldrand: Auswechselbänke mit Spielern in Vereinsfarben, Trainer, Kampfgericht und Fotografen hinter den Toren
+  buildSideline() {
+    const P = [];   // [x, y, z, drehung, teil, farbe, sx, sy, sz]
+    const torso = new THREE.CapsuleGeometry(0.2, 0.34, 2, 8); torso.scale(1.2, 1, 0.75);
+    const head = new THREE.SphereGeometry(0.115, 10, 8), hair = new THREE.SphereGeometry(0.124, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), limb = new THREE.BoxGeometry(1, 1, 1);
+    const skins = [0xe6c1a4, 0xc99873, 0x9a6b4c, 0xf0d2bb], hairs = [0x1a1512, 0x2b1d14, 0x4a3320, 0x8a6a3a, 0x111111];
+    const pick = a => a[(Math.random() * a.length) | 0];
+    const seated = (x, z, ry, shirt, legs, tag) => {
+      const sk = pick(skins), fx = Math.sin(ry), fz = Math.cos(ry);
+      P.push([x, 0.86, z, ry, 0, shirt, 1, 1, 1, tag], [x, 1.33, z, ry, 1, sk, 1, 1, 1], [x, 1.33, z, ry, 2, pick(hairs), 1, 1, 1]);
+      P.push([x + fx * 0.24, 0.56, z + fz * 0.24, ry, 3, legs, 0.34, 0.15, 0.5, tag ? tag + 2 : 0], [x + fx * 0.47, 0.28, z + fz * 0.47, ry, 3, sk, 0.3, 0.5, 0.13]);
+    };
+    const standing = (x, z, ry, shirt, legs) => {
+      const sk = pick(skins);
+      P.push([x, 1.2, z, ry, 0, shirt, 1, 1.12, 1], [x, 1.72, z, ry, 1, sk, 1, 1, 1], [x, 1.72, z, ry, 2, pick(hairs), 1, 1, 1], [x, 0.46, z, ry, 3, legs, 0.36, 0.92, 0.2]);
+    };
+    const bench = new THREE.MeshStandardMaterial({ color: 0x1a1f2b, roughness: 0.7 });
+    const add = (m) => { m.traverse(o => o.layers.enable(1)); this.scene.add(m); return m; };
+    for (const d of [-1, 1]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.1, 0.42), bench); b.position.set(d * 7.2, 0.46, -10.86); add(b);
+      const bk = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 0.06), bench); bk.position.set(d * 7.2, 0.78, -11.08); add(bk);
+      for (let i = 0; i < 7; i++) seated(d * (4.75 + i * 0.8), -10.84, 0, 0xffffff, 0x222222, d < 0 ? 1 : 2);
+      standing(d * 3.3, -10.5, d * -0.5, 0x161a22, 0x161a22);          // Trainer
+    }
+    // Kampfgericht in der Mitte
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.76, 0.5), new THREE.MeshStandardMaterial({ color: 0x0d1018, roughness: 0.5 })); tb.position.set(0, 0.38, -10.72); add(tb);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.6), new THREE.MeshBasicMaterial({ map: canvasTex(512, 96, (c) => { c.fillStyle = '#ffd23a'; c.fillRect(0, 0, 512, 96); c.fillStyle = '#0a0e17'; c.font = '900 italic 62px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(NAME + ' HANDBALL', 256, 52, 480); }) }));
+    led.position.set(0, 0.4, -10.465); add(led);
+    for (const x of [-1, 0, 1]) seated(x * 0.95, -11.02, 0, 0x2a3140, 0x1c2029, 0);
+    // Fotografen sitzen hinter der Torauslinie neben den Toren
+    const cams = [];
+    for (const d of [-1, 1]) for (const z of [-6.4, -5.2, -3.9, 3.9, 5.1, 6.5]) {
+      const x = d * (21.25 + Math.random() * 0.35), ry = d > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const sk = pick(skins), fx = Math.sin(ry), fz = Math.cos(ry);
+      P.push([x, 0.5, z, ry, 0, pick([0x20242c, 0x2c3340, 0x3a3f4a, 0x1d2a3a]), 1, 1, 1], [x, 0.96, z, ry, 1, sk, 1, 1, 1], [x, 0.96, z, ry, 2, pick(hairs), 1, 1, 1], [x + fx * 0.3, 0.13, z + fz * 0.3, ry, 3, 0x1c2029, 0.4, 0.16, 0.6]);
+      cams.push([x + fx * 0.3, 0.9, z + fz * 0.3, ry]);
+    }
+    const geo = [torso, head, hair, limb], mats = geo.map(() => new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    const o = new THREE.Object3D(), col = new THREE.Color(); this.benchInst = [];
+    for (let k = 0; k < 4; k++) {
+      const L = P.filter(q => q[4] === k), im = new THREE.InstancedMesh(geo[k], mats[k], L.length);
+      L.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3], 0); o.scale.set(q[6], q[7], q[8]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.setHex(q[5])); });
+      im.userData.list = L; add(im); this.benchInst.push(im);
+    }
+    const cg = new THREE.BoxGeometry(0.2, 0.14, 0.34), ci = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.4 }), cams.length);
+    cams.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3], 0); o.scale.set(1, 1, 1); o.updateMatrix(); ci.setMatrixAt(i, o.matrix); }); add(ci);
+  }
+  // Bankspieler tragen die Farben ihres Teams
+  dressBench(homeHex, awayHex, homeTrim, awayTrim) {
+    if (!this.benchInst) return; const col = new THREE.Color();
+    for (const im of this.benchInst) { im.userData.list.forEach((q, i) => { const tag = q[9] || 0; if (!tag) return; const home = tag === 1 || tag === 3; col.set(tag > 2 ? (home ? homeTrim : awayTrim) : (home ? homeHex : awayHex)); im.setColorAt(i, col); }); if (im.instanceColor) im.instanceColor.needsUpdate = true; }
   }
 
   colorCrowd(homeHex, awayHex) {
@@ -744,7 +861,7 @@ export class Arena {
       for (let i = 0; i < seats.length; i++) {
         const r = Math.random(); if (r > 0.3) continue;
         const away = seats[i][0] > 17;
-        col.copy(away ? a : h).multiplyScalar(0.7); g.bi.setColorAt(i, col);
+        col.copy(away ? a : h).lerp(new THREE.Color(0x3a4050), 0.35).multiplyScalar(0.62 * clamp(1.0 - (seats[i][1] - 1.25) * 0.08, 0.4, 1)); g.bi.setColorAt(i, col);
       }
       g.bi.instanceColor.needsUpdate = true;
     }
@@ -822,7 +939,7 @@ export class Arena {
   refig(S, id) {
     const old = this.figs[id]; if (!old) return;
     const kit = old.kit; this.players.remove(old.root); this.scene.remove(old.blob); old.dispose();
-    const f = ATH ? new Athlete(kit, S.players[id]) : new Figure(kit, S.players[id]); this.figs[id] = f; this.players.add(f.root); this.scene.add(f.blob);
+    const f = ATH ? new Athlete(kit, S.players[id]) : new Figure(kit, S.players[id]); this.figs[id] = f; this.players.add(f.root); f.root.traverse(o => o.layers.enable(1)); this.scene.add(f.blob);
   }
   // Vorschau bei der Mannschaftswahl: der stärkste Feldspieler des gewählten Teams steht im Trikot mit Ball da und dreht sich langsam.
   // Er wird in eine Ecke der Spielfläche gerendert, das Menü kopiert dieses Stück in sein kleines Vorschaufeld.
@@ -869,9 +986,9 @@ export class Arena {
     for (let t = 0; t < 2; t++) gk[t] = gkCols.find(c => far(c, kits[0].main) && far(c, kits[1].main) && c !== gk[0]) || gkCols[t];
     for (const p of S.players) {
       const kit = p.gk ? { main: gk[p.team], trim: '#14161b', num: '#14161b', pants: '#14161b' } : kits[p.team];
-      const f = ATH ? new Athlete(kit, p) : new Figure(kit, p); this.figs.push(f); this.players.add(f.root); this.scene.add(f.blob);
+      const f = ATH ? new Athlete(kit, p) : new Figure(kit, p); this.figs.push(f); this.players.add(f.root); f.root.traverse(o => o.layers.enable(1)); this.scene.add(f.blob);
     }
-    this.kits = kits; this.colorCrowd(kits[0].main, kits[1].main);
+    this.kits = kits; this.colorCrowd(kits[0].main, kits[1].main); this.dressBench(kits[0].main, kits[1].main, kits[0].trim || '#222222', kits[1].trim || '#222222');
     if (!keep) { this.camX = 0; this.camZ = 0; this.yaw = this.iyaw = S.poss === 0 ? 0 : Math.PI; this.hist.length = 0; this.tagId = -1; }
   }
 
@@ -962,8 +1079,10 @@ export class Arena {
     // Zuschauer, Banden, Netz, Konfetti
     this.cheer = Math.max(0, this.cheer - dt);
     const amp = 0.035 + Math.min(1, this.cheer) * 0.24;
-    for (const g of this.crowd) { const y = Math.abs(Math.sin(time * (this.cheer > 0 ? 9 : 2.2) + g.ph)) * amp; g.bi.position.y = y; g.hi.position.y = y; }
+    for (const g of this.crowd) { const y = Math.abs(Math.sin(time * (this.cheer > 0 ? 9 : 2.2) + g.ph)) * amp; g.bi.position.y = y; g.hi.position.y = y; g.ai.position.y = y; }
     if (this.boards) for (const t of this.boards) t.offset.x += dt * 0.035;
+    // alle 32 Sekunden läuft für 7 Sekunden das WECONN3CT-Banner über die ganze Bande
+    if (this.boardMats) { const wcOn = (time % 32) > 25; if (wcOn !== this.wcOn) { this.wcOn = wcOn; for (const b of this.boardMats) { b.mat.map = wcOn ? b.wc : b.t; b.mat.needsUpdate = true; } } if (wcOn) for (const b of this.boardMats) b.wc.offset.x += dt * 0.05; }
     for (const n of this.nets) { if (n.kick > 0) { n.kick = Math.max(0, n.kick - dt * 1.6); const k = Math.sin(n.kick * 18) * n.kick * 0.22; n.back.position.x = n.dir * (1.0 + Math.abs(k) + n.kick * 0.25); } }
     if (this.confT > 0) {
       this.confT -= dt; const pos = this.conf.geometry.attributes.position.array, v = this.confV;
@@ -1090,11 +1209,24 @@ export class Arena {
   }
 
   render(dtReal) {
-    this.renderer.render(this.scene, this.cam);
+    const R = this.renderer, sm = R.shadowMap;
+    if (this.reflOn) {
+      // Kamera an der Bodenebene gespiegelt. Das Bild steht dadurch auf dem Kopf, der Boden liest es mit umgedrehter Höhe aus.
+      const c = this.cam, rc = this.reflCam, d = c.getWorldDirection(this._rv), bs = R.getDrawingBufferSize(this._rs);
+      const rw = Math.max(256, Math.min(960, Math.round(bs.x * 0.5))), rh = Math.max(128, Math.round(rw * bs.y / bs.x));
+      if (this.reflRT.width !== rw || this.reflRT.height !== rh) this.reflRT.setSize(rw, rh);
+      this.reflU.uRes.value.copy(bs);
+      rc.fov = c.fov; rc.aspect = c.aspect; rc.near = 0.3; rc.far = c.far; rc.updateProjectionMatrix();
+      rc.position.set(c.position.x, -c.position.y, c.position.z); rc.up.set(0, 1, 0); rc.lookAt(c.position.x + d.x, -c.position.y - d.y, c.position.z + d.z);
+      sm.autoUpdate = false; sm.needsUpdate = true;      // Schatten nur einmal je Bild berechnen
+      const bg = this.scene.background; this.scene.background = null; R.setRenderTarget(this.reflRT); R.setClearColor(0x05070b, 1); R.clear();
+      R.render(this.scene, rc); R.setRenderTarget(null); this.scene.background = bg;
+      R.render(this.scene, this.cam); sm.autoUpdate = true;
+    } else R.render(this.scene, this.cam);
     // bei schwachen Geräten Auflösung senken
     if (dtReal) {
       this.frames++; if (dtReal > 0.024) this.slow++;
-      if (this.frames >= 150) { if (this.slow > 70 && this.shadows) { this.shadows = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.court.material.needsUpdate = true; bodyM.needsUpdate = true; } else if (this.slow > 90 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.5); this.renderer.setPixelRatio(this.pr); const c = this.renderer.domElement; this.renderer.setSize(c.clientWidth, c.clientHeight, false); } this.frames = this.slow = 0; }
+      if (this.frames >= 150) { if (this.slow > 60 && this.reflOn) { this.reflOn = false; this.reflU.uRefl.value = 0; } else if (this.slow > 70 && this.shadows) { this.shadows = false; this.renderer.shadowMap.enabled = false; this.sun.castShadow = false; this.court.material.needsUpdate = true; bodyM.needsUpdate = true; } else if (this.slow > 90 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.5); this.renderer.setPixelRatio(this.pr); const c = this.renderer.domElement; this.renderer.setSize(c.clientWidth, c.clientHeight, false); } this.frames = this.slow = 0; }
     }
   }
 }

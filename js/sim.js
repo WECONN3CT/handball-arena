@@ -37,7 +37,7 @@ export function createMatch(o) {
     human: o.human || [true, false], ctrl: [2, 9],
     // Karriere: pro[t] ist der eine Spieler, den der Mensch in Team t steuert (-1 = ganzes Team wie gewohnt). call = wann er den Ball gefordert hat.
     pro: [-1, -1], call: [-9, -9], prevIn: [{ a: 0, b: 0, c: 0 }, { a: 0, b: 0, c: 0 }],
-    free: null, buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
+    free: null, viol: null, buf: [{ a: -9, b: -9, c: -9 }, { a: -9, b: -9, c: -9 }], idle: [0, 0], dbl: [0, 0], aHold: [0, 0],
     tac: [newTac(), newTac()], threat: [null, null], mark: [{}, {}], presser: [-1, -1], presser2: [-1, -1], chaser: [-1, -1],
     teams: o.teams.map(t => ({ name: t.name, abbr: t.abbr, rating: t.rating })),
     tp: [], players: [], events: [], scorers: [], lastScorer: null, bench: [[], []], subT: [0, 0],
@@ -996,8 +996,19 @@ function physics(S, dt) {
       if (fetch) p.y = clamp(p.y, 0.6, W - 0.6); else if (p.y < lo) p.y = Math.min(lo, p.y + 4 * dt); else if (p.y > hi) p.y = Math.max(hi, p.y - 4 * dt);
       const rel = clamp(f * (p.x - gx), 0.3, 5.2); p.x = gx + f * rel;
     } else {
-      p.x = clamp(p.x, 0.3, L - 0.3); p.y = clamp(p.y, 0.3, W - 0.3);
+      // Der Mensch darf mit dem Ball über die Linien laufen, wie in der Halle. Dann pfeift der Schiedsrichter: ins Aus gelaufen oder Kreis betreten.
+      // Kurz vor der Kreislinie bremst der Spieler ab, damit das nicht aus Versehen passiert. Im Sprung darf er über dem Kreis sein.
+      const hc = S.human[p.team] && S.ctrl[p.team] === p.id && b.state === 'held' && b.holder === p.id && S.phase === 'play' && !S.seven && p.jumpT <= 0 && !p.shot && !p.gk;
+      const agx = atkGX(p.team);
+      if (hc) {
+        const cd = cdist(p.x, p.y, agx);
+        if (cd < R6 + 0.4 && cd < cdist(p.x - p.vx * dt, p.y - p.vy * dt, agx)) { p.x -= p.vx * dt * 0.62; p.y -= p.vy * dt * 0.62; }
+        p.x = clamp(p.x, -0.8, L + 0.8); p.y = clamp(p.y, -0.8, W + 0.8);
+        if (p.y < -0.2 || p.y > W + 0.2 || p.x < -0.2 || p.x > L + 0.2) S.viol = { kind: 'out', id: p.id };
+        else if (cdist(p.x, p.y, agx) < R6 - 0.22) S.viol = { kind: 'crease', id: p.id };
+      } else { p.x = clamp(p.x, 0.3, L - 0.3); p.y = clamp(p.y, 0.3, W - 0.3); }
       if (p.jumpT <= 0) for (const gx of [0, L]) {
+        if (hc && gx === agx) continue;
         const dy = p.y < GY0 ? p.y - GY0 : p.y > GY1 ? p.y - GY1 : 0, dx = p.x - gx, d = hyp(dx, dy);
         if (d < R6) { const push = Math.min(R6 - d, 10 * dt), n = d || 1; p.x += (d ? dx / n : (gx ? -1 : 1)) * push; p.y += dy / n * push; }
       }
@@ -1055,7 +1066,12 @@ function crossGoalLine(S, x0, y0, x1, y1, noGoal) {
 function ballUpdate(S, dt) {
   const b = S.ball, P = S.players;
   if (b.state === 'held') { holdBall(S); return; }
-  if (b.state === 'dead') { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.9; b.vy *= 0.9; b.h = Math.max(0.12, b.h - dt * 3); return; }
+  if (b.state === 'dead') {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.9; b.vy *= 0.9; b.h = Math.max(0.12, b.h - dt * 3);
+    // nach einem Tor bleibt der Ball im Netz liegen
+    if (S.phase === 'goal') { const gx = b.x > L / 2 ? L : 0, sg = gx ? 1 : -1, dep = sg * (b.x - gx); if (dep > 0.8) { b.x = gx + sg * 0.8; b.vx *= -0.15; } else if (dep < 0.14) b.x = gx + sg * 0.14; if (b.y < GY0 + 0.16) { b.y = GY0 + 0.16; b.vy *= -0.2; } if (b.y > GY1 - 0.16) { b.y = GY1 - 0.16; b.vy *= -0.2; } }
+    return;
+  }
   if (b.state === 'pass' && b.t < b.dur + 0.1) {
     // der Pass folgt dem Empfänger ein Stück weit, damit er auch ankommt, wenn der Empfänger die Richtung wechselt
     const tg = P[b.target], rem = Math.max(0, b.dur - b.t) * 0.5;
@@ -1129,6 +1145,16 @@ function ballUpdate(S, dt) {
 
 const NOIN = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
 
+// Regelverstoß des Ballführers (ins Aus gelaufen, Kreis betreten): Ball an den Gegner
+function violation(S) {
+  const b = S.ball, P = S.players, v = S.viol, p = P[v.id], o = 1 - p.team; S.viol = null;
+  if (!(S.phase === 'play' && b.state === 'held' && b.holder === p.id)) return false;
+  ev(S, 'lineOut', { kind: v.kind, id: p.id, team: p.team });
+  const px = p.x, py = p.y; p.x = clamp(p.x, 0.5, L - 0.5); p.y = clamp(p.y, 0.5, W - 0.5); p.vx = p.vy = 0;
+  if (v.kind === 'crease' || px > L || px < 0) restart(S, 'gk', o);       // Kreis betreten oder über die Torauslinie: Abwurf
+  else restart(S, 'throwin', o, clamp(px, 0.8, L - 0.8), py < W / 2 ? 0.35 : W - 0.35);
+  return true;
+}
 export function step(S, dt, inputs) {
   S.t += dt; S.dt = dt;
   const b = S.ball;
@@ -1183,6 +1209,7 @@ export function step(S, dt, inputs) {
     if (S.dbl[t] > 0 && holder && holder.team !== t && !holder.gk) { let n = null, bd = 1e9; for (const q of S.players) if (q.team === t && !q.gk && q.id !== c && q.id !== S.presser[t] && !(q.out > 0)) { const d = hyp(q.x - holder.x, q.y - holder.y); if (d < bd) { bd = d; n = q; } } if (n) { S.presser2[t] = n.id; delete S.mark[t][n.id]; } }
     if (b.state === 'loose') { const n = nearestField(S, t, b.x, b.y, c); if (n) S.chaser[t] = n.id; }
   }
+  if (S.viol && violation(S)) return;
   if (S.phase === 'play') { tactics(S, 0, dt); tactics(S, 1, dt); }
   if (S.phase === 'dead') {
     S.phaseT -= dt;

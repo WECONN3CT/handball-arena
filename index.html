@@ -61,6 +61,9 @@ h1,h2,h3,p{margin:0}
 #vs.on{animation:vs 3s ease-out both} @keyframes vs{0%{opacity:0;transform:translate(-50%,.6em)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
 #passive{position:absolute;top:3.7em;left:50%;transform:translateX(-50%);font-weight:800;font-size:.74em;letter-spacing:.08em;background:var(--hot);color:#fff;padding:.15em .7em;opacity:0;transition:opacity .2s}
 #passive.on{opacity:1}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 86% at 50% 52%,rgba(0,0,0,0) 58%,rgba(0,0,0,.4) 100%)}
+#ticker{position:absolute;top:3.45em;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;white-space:nowrap;font-family:var(--disp);font-weight:800;font-size:.86em;letter-spacing:.05em;text-transform:uppercase;opacity:0;transition:opacity .15s;pointer-events:none;z-index:3;box-shadow:0 .2em .8em rgba(0,0,0,.5)}
+#ticker.on{opacity:1} #ticker b{background:var(--sig);color:#0a0e17;padding:.14em .6em;font-style:italic;font-weight:900} #ticker span{background:rgba(8,12,22,.94);color:#fff;padding:.14em .7em} #app.two #ticker{display:none}
 #festbar{position:absolute;top:5.3em;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.6em;background:rgba(8,12,22,.82);border:1px solid var(--edge);padding:.25em .7em;opacity:0;transition:opacity .12s;pointer-events:none}
 #festbar.on{opacity:1} #festbar b{font-family:var(--disp);font-weight:900;font-style:italic;font-size:.95em;letter-spacing:.06em;color:var(--sig)} #festbar.grip b{color:#ff5a3c}
 #festbar i{display:block;width:8.5em;height:.55em;background:rgba(255,255,255,.16)} #festbar u{display:block;height:100%;width:0;background:var(--sig)} #festbar.grip u{background:#ff5a3c}
@@ -252,6 +255,7 @@ h1,h2,h3,p{margin:0}
 <body>
 <div id="app">
   <canvas id="gl"></canvas>
+  <div id="vig"></div>
   <div id="intro" class="on">
     <i class="bar t"></i><i class="bar b"></i>
     <div class="lg"><span id="intro-em"></span><div class="wm"><b>HARZ</b><small>Handball</small></div></div>
@@ -269,6 +273,7 @@ h1,h2,h3,p{margin:0}
     <div id="passive">ZEITSPIEL DROHT</div>
     <div id="festbar"><b id="festlab">FESTMACHEN</b><i><u id="festfill"></u></i></div>
     <div id="toast"></div>
+    <div id="ticker"><b id="tick-l"></b><span id="tick-t"></span></div>
     <div id="netwait"></div>
     <div id="pronote"></div>
     <div id="timing"></div>
@@ -442,6 +447,6 @@ h1,h2,h3,p{margin:0}
     <div class="row"><button class="go" id="r-go">2. Halbzeit</button><button class="go ghost" id="r-sub">Wechsel</button><button class="go ghost" id="r-menu">Teams wählen</button></div>
   </section>
 </div>
-<script type="module" src="js/main.js?v=32"></script>
+<script type="module" src="js/main.js?v=33"></script>
 </body>
 </html>
