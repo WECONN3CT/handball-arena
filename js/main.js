@@ -1,13 +1,13 @@
 // Ablauf: Startbildschirm, Teamwahl (Land, Verein, beste Sieben), Spielschleife, Anzeige.
-import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=35';
-import { Arena, athleteReady } from './render.js?v=35';
-import { emblem } from './logo.js?v=35';
-import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=35';
-import { createInput } from './input.js?v=35';
-import { audio } from './audio.js?v=35';
-import * as K from './career.js?v=35';
-import * as WMX from './wm.js?v=35';
-import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=35';
+import { substitute, createMatch, step, nextHalf, displayClock } from './sim.js?v=36';
+import { Arena, athleteReady } from './render.js?v=36';
+import { emblem } from './logo.js?v=36';
+import { TEAMS, COUNTRIES, POS, pickKits, crest, WM_GROUPS } from './teams.js?v=36';
+import { createInput } from './input.js?v=36';
+import { audio } from './audio.js?v=36';
+import * as K from './career.js?v=36';
+import * as WMX from './wm.js?v=36';
+import { openLink, makeCode, cleanCode, validCode, flat, diff, patch, unflat, makeSmoother, makeRemoteInput } from './net.js?v=36';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -530,6 +530,9 @@ let toastT = 0;
 function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); toastT = performance.now() + (ms || 1300); }
 let shotHints = 0; try { shotHints = +localStorage.getItem('harz.shots') || 0; } catch (err) {}
 function timing(e) {
+  // Auf Wunsch keine Einblendung mehr beim Werfen (Wurfart, zu früh, zu spät): das hat irritiert. Die Würfe selbst sind unverändert.
+  if (!S.seven) { shotHints++; try { localStorage.setItem('harz.shots', shotHints); } catch (err) {} }
+  return;
   const t = $('#timing'), good = e.q > 0.8, ok = e.q > 0.45;
   const name = S.seven ? '' : e.kind === 'hip' ? 'Hüftwurf' : e.kind === 'stand' ? 'Schlagwurf' : e.kind === 'dive' ? 'Fallwurf' : 'Sprungwurf';
   t.textContent = e.quick ? (name || 'Schnell') : (name ? name + ' · ' : '') + (good ? 'Perfekt' : ok ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät');
@@ -695,7 +698,7 @@ function padHud(t, k) {
   const hot = atk || !arena.steal2 ? 0 : arena.steal2[t]; if (hot !== Lh.hot) { Lh.hot = hot; P.bb.classList.toggle('hot', hot === 3); P.bb.classList.toggle('near', hot === 2); }
   const fill = p.shot && p.shot.human && !p.shot.auto && p.shot.kind !== 'pre' ? Math.min(100, Math.round(p.shot.el / 0.62 * 100)) : 0;
   if (cctx) { const lab = b.state === 'held' && b.holder === p.id ? 'Pass' : 'Ball her'; if (lab !== Lh.alab) { Lh.alab = lab; P.el.querySelector('#btn-a .at b').textContent = lab; } }
-  const hint = atk && shotHints < 8 && !S.seven && !p.gk && b.state === 'held' && b.holder === p.id; if (hint !== Lh.hint) { Lh.hint = hint; P.el.classList.toggle('hint', hint); }
+  const hint = false; if (hint !== Lh.hint) { Lh.hint = hint; P.el.classList.toggle('hint', hint); }
   if (fill !== Lh.fill || atk !== Lh.atk2) { Lh.fill = fill; Lh.atk2 = atk; P.fill.setAttribute('stroke-dasharray', fill + ' ' + (100 - fill)); P.zone.setAttribute('opacity', atk ? 1 : 0); }
   const stam = Math.round(p.stam * 100); if (stam !== Lh.stam) { Lh.stam = stam; P.base.style.setProperty('--s', stam); }
   if (p.tired !== Lh.tired) { Lh.tired = p.tired; P.base.classList.toggle('tired', !!p.tired); }

@@ -1,7 +1,7 @@
 // 3D-Darstellung: Halle, Feld, Tore, Zuschauer, Figuren, Ball, Kamera.
 import * as THREE from '../lib/three.module.min.js';
-import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=35';
-import { SIL, SIL_W } from './logo.js?v=35';
+import { L, W, GY0, GY1, GC, createMatch } from './sim.js?v=36';
+import { SIL, SIL_W } from './logo.js?v=36';
 
 const SKIN = 0xd6a583;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -408,7 +408,7 @@ function prepareAthlete(d) {
   ATH = { meta: M, geo, hair, clips, CB, part, hasClips: !!clips.jog && !/[?&]lauf=alt/.test(location.search), skin: tex(d.tex.skin, true), eye: tex(d.tex.eye, true), hairTex: [null, tex(d.tex.hair1, true)], hairMat: {}, I, restL, restW, ref, fingers, headInv, palmR: palm(-1), palmL: palm(1), upL };
   return ATH;
 }
-export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=35')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
+export const athleteReady = (/[?&]fig=alt/.test(location.search) ? Promise.reject(new Error('abgeschaltet')) : import('../models/athlete.js?v=36')).then(m => prepareAthlete(m.default)).catch(e => { console.warn('3D-Modell nicht geladen, Reservefiguren bleiben', e); return null; });
 
 // Trikot, Hose, Stutzen und Schuhe werden nicht als Textur gemalt, sondern im Shader aus der Lage auf dem Körper (Grundhaltung) bestimmt: scharfe Kanten in jeder Auflösung, Vereinsfarben frei wählbar.
 function athleteMaterial(kit, p, lk, pat, numTex) {
@@ -652,7 +652,7 @@ export class Arena {
       };
       for (const sgn of [-1, 1]) {
         decal(sgn * 16.2, 0, 4.4, 0.85, '#c8102e', '#ffffff', 'TORHUNGER');
-        decal(sgn * 9.4, -sgn * 6.6, 4.6, 0.9, '#ffffff', '#123a8a', 'WE \u221e NN3CT', true);
+        decal(sgn * 9.4, -sgn * 6.6, 3.5, 0.62, '#ffffff', '#123a8a', 'WE \u221e NN3CT', true);
         decal(sgn * 3.4, -sgn * 7.4, 4.0, 0.8, '#ffd23a', '#111318', 'KLEBSTARK');
       }
       const crease = (gx, dir, r) => {
@@ -682,6 +682,16 @@ export class Arena {
       // Wechselzonen an der Seitenlinie
       c.fillStyle = '#fff'; for (const sgn of [-1, 1]) c.fillRect(cx + sgn * m(4.5) - 1.6, cy + m(10) - m(0.15), 3.2, m(0.3));
     });
+    // sobald das echte WECONN3CT-Logo geladen ist, ersetzt es die gezeichnete Wortmarke auf dem Bodenaufkleber
+    this.wcDecal = (img) => {
+      const c = tex.image.getContext('2d'), m = v => v * pxm, cx = 1024, cy = 512;
+      for (const sgn of [-1, 1]) {
+        c.save(); c.translate(cx + m(sgn * 9.4), cy + m(-sgn * 6.6)); c.rotate(sgn > 0 ? Math.PI / 2 : -Math.PI / 2);
+        c.fillStyle = '#ffffff'; c.fillRect(-m(3.5) / 2, -m(0.62) / 2, m(3.5), m(0.62));
+        const s = Math.min(m(3.5) * 0.88 / img.width, m(0.62) * 0.7 / img.height); c.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s); c.restore();
+      }
+      tex.needsUpdate = true;
+    };
     const cmat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.08 });
     cmat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.reflU);
@@ -745,13 +755,13 @@ export class Arena {
     // Firmenseite laden, ersetzt es die Zeichnung.
     const wcDraw = (c, x, w, h, img) => {
       c.fillStyle = '#ffffff'; c.fillRect(x, 0, w, h);
-      if (img) { const s = Math.min((w - 20) / img.width, (h - 14) / img.height); c.drawImage(img, x + (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); return; }
+      if (img) { const s = Math.min((w - 20) / img.width, (h - 14) / img.height) * 0.86; c.drawImage(img, x + (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); return; }
       const g = c.createLinearGradient(x + w * 0.2, 0, x + w * 0.8, 0); g.addColorStop(0, '#2b3f8f'); g.addColorStop(0.45, '#7a4fd0'); g.addColorStop(1, '#3f6fd8');
-      c.fillStyle = g; c.strokeStyle = g; c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = '300 42px "Helvetica Neue", "Segoe UI", Arial, sans-serif';
-      const parts = ['W', 'E', '\u221e', 'N', 'N', '3', 'C', 'T'], gap = 7; let tw = 0; const ws = parts.map(p => { const v = p === '\u221e' ? 56 : c.measureText(p).width; tw += v + gap; return v; });
+      c.fillStyle = g; c.strokeStyle = g; c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = '300 30px "Helvetica Neue", "Segoe UI", Arial, sans-serif';
+      const parts = ['W', 'E', '\u221e', 'N', 'N', '3', 'C', 'T'], gap = 7; let tw = 0; const ws = parts.map(p => { const v = p === '\u221e' ? 40 : c.measureText(p).width; tw += v + gap; return v; });
       let px = x + (w - tw + gap) / 2;
       parts.forEach((p, i) => {
-        if (p === '\u221e') { const cx = px + 28, cy = h / 2 + 1, a = 26; c.lineWidth = 3.6; c.beginPath(); for (let k = 0; k <= 64; k++) { const t = k / 64 * Math.PI * 2, d = 1 + Math.sin(t) * Math.sin(t), X = cx + a * Math.cos(t) / d, Y = cy + a * 1.25 * Math.sin(t) * Math.cos(t) / d; if (k) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.stroke(); }
+        if (p === '\u221e') { const cx = px + 20, cy = h / 2 + 1, a = 18; c.lineWidth = 3; c.beginPath(); for (let k = 0; k <= 64; k++) { const t = k / 64 * Math.PI * 2, d = 1 + Math.sin(t) * Math.sin(t), X = cx + a * Math.cos(t) / d, Y = cy + a * 1.25 * Math.sin(t) * Math.cos(t) / d; if (k) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.stroke(); }
         else c.fillText(p, px, h / 2 + 2);
         px += ws[i] + gap;
       });
@@ -764,8 +774,8 @@ export class Arena {
     };
     wcApply(null);
     if (typeof Image !== 'undefined') {
-      const tryLoad = (list) => { if (!list.length) return; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { wcApply(im); } catch (e) { } }; im.onerror = () => tryLoad(list.slice(1)); im.src = list[0]; };
-      tryLoad(['https://www.weconn3ct.de/assets/logo.png']);
+      const tryLoad = (list) => { if (!list.length) return; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { wcApply(im); if (this.wcDecal) this.wcDecal(im); } catch (e) { } }; im.onerror = () => tryLoad(list.slice(1)); im.src = list[0]; };
+      tryLoad(['img/weconn3ct.png', 'https://www.weconn3ct.de/assets/logo.png']);
     }
     const mk = (len, x, z, ry, rep) => {
       const t = tex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.x = rep;
@@ -1189,7 +1199,8 @@ export class Arena {
       const c = this.cine; this.cam.fov = c.fov; this.cam.updateProjectionMatrix(); this.cam.position.set(c.pos[0] + sx, c.pos[1] + sy, c.pos[2]); this.cam.lookAt(c.look[0], c.look[1], c.look[2]); solid(); return;
     }
     // Torjubel: nach dem Treffer (und nach der Wiederholung) geht die Kamera nah an den Torschützen und fährt langsam um ihn herum
-    const ls = S.lastScorer, cel = S.phase === 'goal' && S.phaseT < 2.0 && ls && ls.num !== '' && !(view && view.cam === 'replay') && view && view.human[view.me] ? S.players.find(p => p.team === ls.team && p.num === ls.num && !p.gk) : null;
+    // Nach einem Tor gibt es keine Nahaufnahme des jubelnden Spielers mehr, nur noch die Torwiederholung
+    const ls = S.lastScorer, cel = null;
     if (cel) {
       this.celT = (this.celT || 0) + dt;
       const a = cel.face + 0.55 + this.celT * 0.3, px = X(cel.x), pz = Z(cel.y), d = 4.3 + wide * 1.2;

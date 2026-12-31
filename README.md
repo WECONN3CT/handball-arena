@@ -24,4 +24,6 @@ Weltmeisterschaft: eigener Turniermodus nach dem Modus der Handball-WM 2027 (Vor
 
 Regeln und Abstimmung: Festmachen mit Freiwurf, Drei-Meter-Abstand, Zeitspiel mit vier Pässen nach der Warnung und Gelbe Karte vor der Zeitstrafe folgen den Hallenhandballregeln der IHF (hier vereinfacht). Die Wurfquoten des Computers sind an veröffentlichte Ligawerte angelehnt (Zahlenkolumne der Handball-Bundesliga: Rückraum 43,1 Prozent im Dreijahresschnitt 2017 bis 2020, Rückraumanteil 31,0 Prozent und Gesamtquote 62,2 Prozent in der Saison 2020/21, durchschnittliche Paradenquote 28,1 Prozent in der Saison 2024/25). Alle Spielstärken bleiben eigene Schätzungen.
 
+WECONN3CT-Logo auf Bande und Boden: img/weconn3ct.png, übernommen aus dem öffentlichen Repository der Firmenseite (WECONN3CT/weconn3ctseite, assets/logo.png), zugeschnitten und verkleinert.
+
 Online-Duell: PeerJS 1.5.5 (peerjs.com, MIT-Lizenz, `lib/peerjs.min.js`, Lizenztext `lib/LIZENZ-PeerJS.txt`). Die Verbindung läuft direkt zwischen zwei Geräten (WebRTC), vermittelt über den freien PeerJS-Dienst. Es gibt keinen eigenen Server und kein Konto: Profil, Bilanz und Freunde liegen nur im Browser des jeweiligen Geräts.
